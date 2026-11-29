@@ -83,7 +83,7 @@ const SAVED = 'cleaniqo:booking';
 const INITIAL = {
   path: '', i: 0, service: '', size: '', baths: 0, on: {}, addons: {}, day: '', time: '', postcode: '', address: '', borough: '',
   access: '', accessNote: '', pref: '', pets: {}, firstName: '', lastName: '', name: '', phone: '', email: '', terms: false,
-  leadId: null, token: null, photosSent: 0, ph: null, link: null, linkExpired: false, addrSet: false, disc: null,
+  leadId: null, token: null, photosSent: 0, ph: null, link: null, linkExpired: false, addrSet: false, disc: null, extraCosts: [],
 };
 
 // Today's date in London, then the next days as YYYY-MM-DD.
@@ -254,6 +254,8 @@ export default function App() {
         access: p.access || 'home', accessNote: p.accessNote || '', pref: p.pref || 'any', pets: p.pets && typeof p.pets === 'object' ? p.pets : {},
         firstName: r.customer?.firstName || '', lastName: r.customer?.lastName || '', phone: r.customer?.phone || '', email: r.customer?.email || '',
         link: linkToken, linkExpired: !!r.expired, addrSet: !!(p.postcode && p.address), i: 0,
+        // Costs our team added by hand for this booking (e.g. decluttering): shown as their own lines; the server adds them from the link itself.
+        extraCosts: (Array.isArray(p.extra_costs) ? p.extra_costs : []).filter((c) => c && typeof c.label === 'string' && Number(c.amount) > 0).slice(0, 8).map((c) => ({ label: c.label, amount: Math.round(Number(c.amount) * 100) / 100 })),
       }));
       setLinkNote('');
     }).catch((e) => { if (!off) setLinkNote(e.message || 'This booking link isn’t working. You can book below, or message us on WhatsApp.'); })
@@ -281,7 +283,9 @@ export default function App() {
   // A discount code (062) comes off the clean and its extras (not the photo price), never below zero; the server
   // works it out the same way and checks it again when they book.
   const discAmount = s.disc ? +Math.min(Math.max(s.disc.kind === 'percent' ? quote.total * s.disc.value / 100 : s.disc.value, 0), quote.total).toFixed(2) : 0;
-  const total = Math.round((quote.total - discAmount + photoExtra) * 100) / 100;
+  const extraCosts = s.link && Array.isArray(s.extraCosts) ? s.extraCosts : [];
+  const extraCostTotal = extraCosts.reduce((a, c) => a + c.amount, 0);
+  const total = Math.round((quote.total - discAmount + photoExtra + extraCostTotal) * 100) / 100;
 
   // Over about 4 hours for one cleaner, we may send a team (owner, 26 Oct 2026: "for specific jobs we may send a team").
   const bigJob = !!quote.etaOne && quote.etaOne[1] > 4;
@@ -442,6 +446,7 @@ export default function App() {
     if (service !== 'specialist' && quote.base) lines.push([`${KIND_NAME[service]}, ${(SIZE_SHORT[s.size] || '').toLowerCase()}, 1 bathroom included`, money(quote.base)]);
     if (quote.bathSurcharge) lines.push([`${Math.min(s.baths - 1, 4)} extra bathroom${s.baths > 2 ? 's' : ''}`, money(quote.bathSurcharge)]);
     quote.extrasLines.forEach((l) => lines.push([l.label, money(l.amount)]));
+    extraCosts.forEach((c) => lines.push([c.label, money(c.amount)]));
     if (discAmount > 0) lines.push([`Discount: ${s.disc.code}`, `−${money(discAmount)}`]);
     if (photoExtra > 0) lines.push([`From your photos: ${LEVEL_TEXT[s.ph.level].toLowerCase()} (provisional)`, money(photoExtra)]);
     return lines;
@@ -835,7 +840,8 @@ export default function App() {
       const n = (id) => (nudge === id ? ' need' : '');
       const what = [service !== 'specialist' ? `${KIND_NAME[service]}, ${(SIZE_SHORT[s.size] || '').toLowerCase()}` : '',
         quote.bathSurcharge ? `${Math.min(s.baths - 1, 4)} extra bathroom${s.baths > 2 ? 's' : ''}` : '',
-        ...quote.extrasLines.filter((l) => !l.key.endsWith('_minimum')).map((l) => l.label.toLowerCase())].filter(Boolean).join(' + ');
+        ...quote.extrasLines.filter((l) => !l.key.endsWith('_minimum')).map((l) => l.label.toLowerCase()),
+        ...extraCosts.map((c) => c.label.toLowerCase())].filter(Boolean).join(' + ');
       const getIn = s.access === 'home' ? ACCESS.home : `${ACCESS[s.access]}${s.accessNote ? `: ${s.accessNote}` : ''}`;
       const pets = s.pets.none ? '' : petText(s.pets);
       body = (
