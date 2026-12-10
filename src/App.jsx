@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { PROPERTY_TYPES, computeQuote, addonsFor, INCLUDED_NOTE, money, formatEta, validateUkPhone, validateUkPostcode } from './pricing.js';
+import { track } from './track';
 import { api, WHATSAPP_URL } from './api.js';
 
 /*
@@ -234,6 +235,14 @@ export default function App() {
 
   useEffect(() => { if (paid) clearSaved(); }, [paid]);
 
+  // Measurement (122): one 'view' per page load; back from Stripe paid or not paid.
+  useEffect(() => {
+    const lead = params.get('lead');
+    if (paid) track('paid_return', { quote_lead_id: lead });
+    else if (cancelled) track('checkout_cancelled', { quote_lead_id: lead });
+    else track('view', { detail: { entry: params.get('clean') || '' } });
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+
   // A booking link from our team (061): the clean is already chosen, so open on "Your details".
   const linkToken = params.get('link');
   const [linkNote, setLinkNote] = useState('');
@@ -258,7 +267,7 @@ export default function App() {
         extraCosts: (Array.isArray(p.extra_costs) ? p.extra_costs : []).filter((c) => c && typeof c.label === 'string' && Number(c.amount) > 0).slice(0, 8).map((c) => ({ label: c.label, amount: Math.round(Number(c.amount) * 100) / 100 })),
       }));
       setLinkNote('');
-    }).catch((e) => { if (!off) setLinkNote(e.message || 'This booking link isn’t working. You can book below, or message us on WhatsApp.'); })
+    }).catch((e) => { track('link_error', { detail: { status: e.status || 0, kind: e.status === 410 || e.status === 404 ? 'validation' : 'technical' } }); if (!off) setLinkNote(e.message || 'This booking link isn’t working. You can book below, or message us on WhatsApp.'); })
       .finally(() => { if (!off) setLinkLoading(false); });
     return () => { off = true; };
   }, [linkToken]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -306,7 +315,9 @@ export default function App() {
     try { window.scrollTo({ top: 0 }); } catch (_) { /* ignore */ }
     h1.current?.focus({ preventScroll: true });
     window.parent?.postMessage({ type: 'cleaniqo:booking-step', step: cur }, '*');
-  }, [cur]);
+    if (cur !== 'loading') track('step', { step: cur, service: service || undefined });
+    if (cur === 'review' || cur === 'linkpage') track('price_shown', { step: cur, service, amount: total.toFixed(2), detail: { extras: quote.extrasLines.length, baths: s.baths, size: s.size || '', disc: !!s.disc, photos: !!(s.ph && s.ph.priced) } });
+  }, [cur]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── add-ons ───────────────────────────────────────────────────────────────
   const toggleTile = (t) => {
@@ -391,6 +402,7 @@ export default function App() {
     try {
       await api.callback({ kind: s.path, name: s.name.trim(), phone: validateUkPhone(s.phone).value, postcode: pc.value, email: s.email.trim() || null });
       setDone('callback');
+      track('callback_sent', { service: s.path });
       setS((x) => ({ ...x, i: 0 }));
     } catch (e) {
       setError(e.message || 'Something went wrong. Please try again, or message us on WhatsApp.');
@@ -495,6 +507,7 @@ export default function App() {
           ...(s.link ? { bookingLink: s.link } : {}),
         });
         leadId = lead.id; token = lead.uploadToken;
+        track('lead_created', { quote_lead_id: leadId, service, amount: total.toFixed(2) });
         sent = s.ph ? s.ph.sent : 0;
         setS((x) => ({ ...x, leadId, token, photosSent: sent }));
       }
@@ -505,9 +518,11 @@ export default function App() {
         successUrl: `${window.location.origin}/?success=1&lead=${leadId}`,
         cancelUrl: `${window.location.origin}/?cancelled=1&lead=${leadId}`,
       });
-      if (session?.url) { (window.top || window).location.href = session.url; return; }
+      if (session?.url) { track('checkout_opened', { quote_lead_id: leadId, service, amount: total.toFixed(2) }); (window.top || window).location.href = session.url; return; }
+      track('checkout_error', { quote_lead_id: leadId, detail: { kind: 'technical', message: 'no checkout url' } });
       setError('We couldn’t open the payment page. Please try again in a moment.');
     } catch (e) {
+      track('checkout_error', { quote_lead_id: s.leadId || undefined, detail: { status: e.status || 0, kind: e.status >= 400 && e.status < 500 ? 'validation' : 'technical', message: String(e.message || '').slice(0, 120) } });
       if (s.disc && /code/i.test(e.message || '')) setS((x) => ({ ...x, disc: null }));
       setError(e.message || 'Something went wrong. Please try again.');
     }

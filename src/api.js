@@ -1,34 +1,34 @@
 // API client for Cleaniqo public booking endpoints.
 // Points to the Cleaniqo backend on Railway.
+import { track } from './track';
 
 const API_BASE =
   (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE) ||
   'https://api.cleaniqo.co.uk';
 
-async function post(path, body) {
-  const res = await fetch(`${API_BASE}${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body || {}),
-  });
+// Measurement: which call failed and how. 4xx = the visitor's input was refused; 5xx or no answer = our fault.
+// The path is reported without ids or query (e.g. a booking-link token is cut off).
+function report(path, status, message) {
+  const clean = path.split('?')[0].replace(/\/booking-link\/.*/, '/booking-link').replace(/\/[0-9a-f-]{8,}/gi, '');
+  track('api_error', { detail: { path: clean, status, kind: status >= 400 && status < 500 && status !== 429 ? 'validation' : 'technical', message: String(message || '').slice(0, 120) } });
+}
+
+async function send(path, init) {
+  let res;
+  try { res = await fetch(`${API_BASE}${path}`, init); }
+  catch (e) { report(path, 0, 'network'); throw new Error('We couldn’t reach Cleaniqo just now. Check your connection and try again.'); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const err = new Error(data?.error || data?.message || `Request failed (${res.status})`);
     err.status = res.status;
+    report(path, res.status, err.message);
     throw err;
   }
   return data;
 }
 
-async function get(path) {
-  const res = await fetch(`${API_BASE}${path}`);
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const msg = data?.error || data?.message || `Request failed (${res.status})`;
-    throw new Error(msg);
-  }
-  return data;
-}
+const post = (path, body) => send(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+const get = (path) => send(path);
 
 // One customer photo: ask for an upload slot, send the file straight to storage, then let the server check it.
 async function uploadPhoto(leadId, token, file) {
