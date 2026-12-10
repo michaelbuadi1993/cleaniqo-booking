@@ -4,3 +4,12 @@ dist
 .env.local
 .DS_Store
 *.log
+
+# Secrets: never commit (10 Dec 2026). Keep real values in Railway / Supabase / GitHub settings.
+.env
+.env.*
+!.env.example
+*.pem
+*credentials*.json
+service-account*.json
+service_account*.json
