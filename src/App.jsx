@@ -84,7 +84,7 @@ const SAVED = 'cleaniqo:booking';
 const INITIAL = {
   path: '', i: 0, service: '', size: '', baths: 0, on: {}, addons: {}, day: '', time: '', postcode: '', address: '', borough: '',
   access: '', accessNote: '', pref: '', pets: {}, firstName: '', lastName: '', name: '', phone: '', email: '', terms: false,
-  leadId: null, token: null, photosSent: 0, ph: null, link: null, linkExpired: false, addrSet: false, disc: null, extraCosts: [],
+  leadId: null, token: null, photosSent: 0, ph: null, link: null, linkExpired: false, addrSet: false, disc: null, extraCosts: [], agreed: null,
 };
 
 // Today's date in London, then the next days as YYYY-MM-DD.
@@ -264,6 +264,8 @@ export default function App() {
         firstName: r.customer?.firstName || '', lastName: r.customer?.lastName || '', phone: r.customer?.phone || '', email: r.customer?.email || '',
         link: linkToken, linkExpired: !!r.expired, addrSet: !!(p.postcode && p.address), i: 0,
         // Costs our team added by hand for this booking (e.g. decluttering): shown as their own lines; the server adds them from the link itself.
+        // A price agreed with our team (135): the whole price, shown as it is; the server charges exactly this.
+        agreed: !r.expired && r.agreed && Number(r.agreed.total) > 0 ? { total: Math.round(Number(r.agreed.total) * 100) / 100, note: r.agreed.note || '', minutes: r.agreed.minutes || null } : null,
         extraCosts: (Array.isArray(p.extra_costs) ? p.extra_costs : []).filter((c) => c && typeof c.label === 'string' && Number(c.amount) > 0).slice(0, 8).map((c) => ({ label: c.label, amount: Math.round(Number(c.amount) * 100) / 100 })),
       }));
       setLinkNote('');
@@ -294,11 +296,12 @@ export default function App() {
   const discAmount = s.disc ? +Math.min(Math.max(s.disc.kind === 'percent' ? quote.total * s.disc.value / 100 : s.disc.value, 0), quote.total).toFixed(2) : 0;
   const extraCosts = s.link && Array.isArray(s.extraCosts) ? s.extraCosts : [];
   const extraCostTotal = extraCosts.reduce((a, c) => a + c.amount, 0);
-  const total = Math.round((quote.total - discAmount + photoExtra + extraCostTotal) * 100) / 100;
+  const agreed = s.link && s.agreed ? s.agreed : null;
+  const total = agreed ? agreed.total : Math.round((quote.total - discAmount + photoExtra + extraCostTotal) * 100) / 100;
 
   // Over about 4 hours for one cleaner, we may send a team (owner, 26 Oct 2026: "for specific jobs we may send a team").
   const bigJob = !!quote.etaOne && quote.etaOne[1] > 4;
-  const eta = formatEta(quote.etaOne);
+  const eta = agreed && agreed.minutes ? formatEta([agreed.minutes / 60, agreed.minutes / 60]) : formatEta(quote.etaOne);
 
   const screens = useMemo(() => {
     if (done) return ['done'];
@@ -455,6 +458,7 @@ export default function App() {
   // The price lines, shown on the summary and on the one-page booking.
   const priceLines = () => {
     const lines = [];
+    if (agreed) return [[agreed.note ? `Agreed price: ${agreed.note}` : 'Agreed price', money(agreed.total)]];
     if (service !== 'specialist' && quote.base) lines.push([`${KIND_NAME[service]}, ${(SIZE_SHORT[s.size] || '').toLowerCase()}, 1 bathroom included`, money(quote.base)]);
     if (quote.bathSurcharge) lines.push([`${Math.min(s.baths - 1, 4)} extra bathroom${s.baths > 2 ? 's' : ''}`, money(quote.bathSurcharge)]);
     quote.extrasLines.forEach((l) => lines.push([l.label, money(l.amount)]));
@@ -821,7 +825,7 @@ export default function App() {
           <dl className="sum sum--info">
             {rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
           </dl>
-          {codeBox}
+          {!agreed && codeBox}
           {termsBox}
           {error && <div className="msg msg--red" role="alert">{error}</div>}
           <button type="button" className="btn" disabled={!s.terms || !!busy} onClick={book}>{busy || `Book · ${money(total)}`}</button>
@@ -903,7 +907,7 @@ export default function App() {
             <label className="lbl">Email<input id="lp-email" className={`inp${n('lp-email')}`} type="email" value={s.email} autoComplete="email" onChange={(e) => set({ email: e.target.value })} /></label>
           </section>
 
-          {s.disc || codeOpen ? codeBox : <button type="button" className="lmore lmore--code" onClick={() => setCodeOpen(true)}>Have a discount code?</button>}
+          {agreed ? null : s.disc || codeOpen ? codeBox : <button type="button" className="lmore lmore--code" onClick={() => setCodeOpen(true)}>Have a discount code?</button>}
 
           <div className={`lterms${n('terms')}`}>{termsBox}</div>
           {error && <div className="msg msg--red" role="alert">{error}</div>}
