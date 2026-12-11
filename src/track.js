@@ -41,6 +41,13 @@ function source(params) {
   } catch (_) { return ''; }
 }
 
+function isLiveApi() {
+  try {
+    const base = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE) || 'https://api.cleaniqo.co.uk';
+    return String(base).replace(/\/+$/, '') === 'https://api.cleaniqo.co.uk';
+  } catch (_) { return true; }
+}
+
 const params = new URLSearchParams(window.location.search);
 const off = optedOut();
 const base = {
@@ -48,7 +55,9 @@ const base = {
   device: device(),
   source: source(params),
   via_link: !!params.get('link'),
-  is_test: params.get('test') === '1',
+  // A copy of the form pointed at any API other than live's (the Railway TEST site) is a test: its events must not
+  // count as real customers in live's measurements or trigger live alerts (found 11 Dec 2026: E2E runs did both).
+  is_test: params.get('test') === '1' || !isLiveApi(),
 };
 
 export function track(event, extra = {}) {
