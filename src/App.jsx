@@ -231,6 +231,7 @@ export default function App() {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [done, setDone] = useState(paid ? 'booked' : '');
+  const [confirmMsg, setConfirmMsg] = useState('');   // confirm-first: the server's words
   const h1 = useRef(null);
 
   useEffect(() => { if (paid) clearSaved(); }, [paid]);
@@ -539,6 +540,9 @@ export default function App() {
         successUrl: `${window.location.origin}/?success=1&lead=${leadId}`,
         cancelUrl: `${window.location.origin}/?cancelled=1&lead=${leadId}`,
       });
+      // Confirm-first (FEASIBILITY=on, owner 11 Dec 2026): the time needs a check by the team, so no payment page and no
+      // card details now. The request is saved; staff confirm the slot and then send a payment link.
+      if (session?.confirmFirst) { clearSaved(); setConfirmMsg(session.message || ''); setDone('confirm'); return; }
       if (session?.url) { track('checkout_opened', { quote_lead_id: leadId, service, amount: total.toFixed(2) }); (window.top || window).location.href = session.url; return; }
       track('checkout_error', { quote_lead_id: leadId, detail: { kind: 'technical', message: 'no checkout url' } });
       setError('We couldn’t open the payment page. Please try again in a moment.');
@@ -960,13 +964,15 @@ export default function App() {
       break;
     }
     case 'done':
-      q = done === 'booked' ? 'You’re booked!' : 'Thanks, we’ll call you';
+      q = done === 'booked' ? 'You’re booked!' : done === 'confirm' ? 'Thanks, we’ve got your request' : 'Thanks, we’ll call you';
       body = (
         <div className="done">
           <div className="done__tick" aria-hidden="true">✓</div>
           <p className="sub">
             {done === 'booked'
               ? 'We’ve emailed your confirmation. We’ll message you when your cleaner is on the way.'
+              : done === 'confirm'
+              ? (confirmMsg || 'We’ll check that time with our team and send you a link to pay once it’s confirmed. You haven’t been charged.')
               : 'A member of our team will call you, usually within one working day. Want to talk now? Message us on WhatsApp.'}
           </p>
           <a className="wa" href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer">Message us on WhatsApp</a>
