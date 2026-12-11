@@ -300,7 +300,15 @@ export default function App() {
   const extraCosts = s.link && Array.isArray(s.extraCosts) ? s.extraCosts : [];
   const extraCostTotal = extraCosts.reduce((a, c) => a + c.amount, 0);
   const agreed = s.link && s.agreed ? s.agreed : null;
-  const total = agreed ? agreed.total : Math.round((quote.total - discAmount + photoExtra + extraCostTotal) * 100) / 100;
+  const localTotal = agreed ? agreed.total : Math.round((quote.total - discAmount + photoExtra + extraCostTotal) * 100) / 100;
+  // Canonical pricing (153): before payment the page asks the server for its price and shows that figure, so what the
+  // customer sees, the saved quote and the Stripe amount are the same number. While the server doesn't offer it (404)
+  // or can't be reached, the page's own figure is used and the server checks it as before.
+  const priceBody = JSON.stringify({ service, ...(service === 'specialist' ? {} : { propertyType: s.size, extraBathrooms: Math.min(Math.max(s.baths - 1, 0), 4) }),
+    extras: quote.extrasLines.filter((l) => !l.key.endsWith('_minimum')).map((l) => ({ key: l.key, qty: l.qty })), bookingDate: s.day || null, startTime: s.time || null,
+    ...(s.disc ? { discountCode: s.disc.code } : {}), ...(s.ph ? { photoSessionId: s.ph.id, photoToken: s.ph.token } : {}), ...(s.link ? { bookingLink: s.link } : {}) });
+  const [srvPrice, setSrvPrice] = useState(null);   // { key, total }
+  const total = srvPrice && srvPrice.key === priceBody && Number.isFinite(srvPrice.total) ? srvPrice.total : localTotal;
 
   // Over about 4 hours for one cleaner, we may send a team (owner, 26 Oct 2026: "for specific jobs we may send a team").
   const bigJob = !!quote.etaOne && quote.etaOne[1] > 4;
@@ -316,6 +324,12 @@ export default function App() {
     return ['start'];
   }, [done, s.path, s.access, needsQty, s.ph, s.link]);
   const cur = linkLoading ? 'loading' : screens[Math.min(s.i, screens.length - 1)];
+  useEffect(() => {
+    if (cur !== 'review' && cur !== 'linkpage') return undefined;
+    let live = true;
+    api.price(JSON.parse(priceBody)).then((r) => { if (live && r && Number.isFinite(Number(r.total))) setSrvPrice({ key: priceBody, total: Number(r.total) }); }).catch(() => {});
+    return () => { live = false; };
+  }, [cur, priceBody]);
 
   useEffect(() => {
     try { window.scrollTo({ top: 0 }); } catch (_) { /* ignore */ }
