@@ -293,7 +293,10 @@ export default function App() {
   const photoExtra = s.ph && s.ph.pct > 0 && service !== 'specialist' ? Math.round((quote.base + quote.bathSurcharge) * s.ph.pct) / 100 : 0;
   // A discount code (062) comes off the clean and its extras (not the photo price), never below zero; the server
   // works it out the same way and checks it again when they book.
-  const discAmount = s.disc ? +Math.min(Math.max(s.disc.kind === 'percent' ? quote.total * s.disc.value / 100 : s.disc.value, 0), quote.total).toFixed(2) : 0;
+  // If the server ever leaves out how the code works, the amount it gave is used rather than a blank (£NaN, 11 Dec 2026).
+  const discRaw = !s.disc ? 0 : s.disc.kind === 'percent' && Number.isFinite(s.disc.value) ? quote.total * s.disc.value / 100
+    : s.disc.kind === 'amount' && Number.isFinite(s.disc.value) ? s.disc.value : Number(s.disc.amount) || 0;
+  const discAmount = s.disc ? +Math.min(Math.max(discRaw, 0), quote.total).toFixed(2) : 0;
   const extraCosts = s.link && Array.isArray(s.extraCosts) ? s.extraCosts : [];
   const extraCostTotal = extraCosts.reduce((a, c) => a + c.amount, 0);
   const agreed = s.link && s.agreed ? s.agreed : null;
@@ -427,7 +430,7 @@ export default function App() {
     setCodeErr(''); setCodeBusy(true);
     try {
       const r = await api.discount({ code, ...choices() });
-      set({ disc: { code: r.code, kind: r.kind, value: Number(r.value), label: r.label } });
+      set({ disc: { code: r.code, kind: r.kind, value: Number(r.value), amount: Number(r.amount), label: r.label } });
       setCodeIn('');
     } catch (e) {
       setCodeErr(e.status === 400 ? (e.message || 'That code isn’t valid') : 'Codes can’t be checked just now. Try again in a moment.');
