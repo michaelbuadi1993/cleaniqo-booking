@@ -2,11 +2,12 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { PROPERTY_TYPES, computeQuote, addonsFor, INCLUDED_NOTE, money, formatEta, validateUkPhone, validateUkPostcode } from './pricing.js';
 import { track } from './track';
 import { api, WHATSAPP_URL } from './api.js';
-import Chat from './Chat.jsx';
+import Chat, { Composer } from './Chat.jsx';
 import { shrink } from './shrink.js';
 
 // Book by chatting (184): shown only on a build made with VITE_CHAT_BOOKING=on (the test site first).
 const CHAT_ON = import.meta.env.VITE_CHAT_BOOKING === 'on';
+const CHAT_IDEAS = ['End of tenancy clean for a 2-bed flat', 'Deep clean before guests arrive', 'Just my oven and carpets', 'A weekly cleaner for a 3-bed house'];
 
 /*
  * The booking page, one question per screen (owner, 26 Oct 2026: "super simplified", "headache free").
@@ -235,6 +236,9 @@ export default function App() {
   // A booking link from our team (061): the clean is already chosen, so open on "Your details".
   const linkToken = params.get('link');
   const [linkNote, setLinkNote] = useState('');
+  const [heroText, setHeroText] = useState('');
+  const [chatStart, setChatStart] = useState(null);
+  const openChat = (start) => { setChatStart(start || null); setHeroText(''); setChat(true); };
   const [chat, setChat] = useState(() => CHAT_ON && new URLSearchParams(window.location.search).get('chat') === '1');
   const [linkLoading, setLinkLoading] = useState(!!linkToken && !cancelled && !paid);
   useEffect(() => {
@@ -589,11 +593,21 @@ export default function App() {
   const lastDay = londonDays(1, BOOK_AHEAD_DAYS).pop();
   switch (cur) {
     case 'start':
-      q = 'What do you need?'; sub = 'Tap one';
+      q = CHAT_ON ? 'What needs cleaning?' : 'What do you need?';
+      sub = CHAT_ON ? 'Tell us in your own words, or send a photo or a voice note.' : 'Tap one';
       body = (
         <>
           {cancelled && !s.path && <div className="msg msg--amber">Payment cancelled. Nothing was taken.</div>}
-          {CHAT_ON && <button type="button" className="chatentry" onClick={() => setChat(true)}>💬 <span><strong>Just tell us what you need</strong><small>Type, talk or send a photo, and we’ll price it</small></span></button>}
+          {CHAT_ON && (
+            <div className="hero">
+              <Composer text={heroText} setText={setHeroText} placeholder="e.g. End of tenancy clean for a 2-bed in Ealing"
+                onSend={() => heroText.trim() && openChat({ text: heroText.trim() })} onFile={(f) => f && openChat({ file: f })} onVoice={() => openChat({ voice: true })} />
+              <div className="hero__ideas" role="group" aria-label="Examples">
+                {CHAT_IDEAS.map((t) => <button key={t} type="button" className="chip" onClick={() => openChat({ text: t })}>{t}</button>)}
+              </div>
+              <p className="hero__or"><span>or book step by step</span></p>
+            </div>
+          )}
           <div className="g2" role="group" aria-label={q}>
             <Tile icon="home" label="Clean my home" sub="One-off, deep or end of tenancy" onClick={() => setS({ ...INITIAL, path: 'home', i: 1 })} />
             <Tile icon="sofa" label="Carpets, sofas, ovens & more" sub="On their own" onClick={() => setS({ ...INITIAL, path: 'spec', i: 1 })} />
@@ -995,7 +1009,7 @@ export default function App() {
     return (
       <div className="app"><div className="wrap">
         <div className="top"><span /><img className="logo" src="/cleaniqo-logo.png" alt="Cleaniqo" /><span /></div>
-        <Chat onClose={() => setChat(false)} onForm={fromChat} />
+        <Chat start={chatStart} onClose={() => { setChat(false); setChatStart(null); }} onForm={(st) => { setChatStart(null); fromChat(st); }} />
       </div></div>
     );
   }

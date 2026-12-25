@@ -282,3 +282,23 @@ h1 + .msg { margin: 0 0 14px; }
 .composer svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .composer svg .fill { fill: currentColor; stroke: none; }
 .chat__foot { margin: 8px 0 4px; }
+
+/* The conversation, like the AI chat apps people know: our replies are plain text, the customer's sit in bubbles. */
+.chat__log { gap: 18px; }
+.turn { max-width: 100%; font-size: 16px; line-height: 1.55; }
+.turn--us { align-self: stretch; color: var(--text); }
+.turn__text { margin: 0; white-space: pre-wrap; }
+.turn--me { align-self: flex-end; max-width: 82%; padding: 10px 16px; border-radius: 22px; background: var(--card-hi); color: #fff; white-space: pre-wrap; }
+.turn--typing { display: flex; gap: 5px; padding: 6px 0; }
+.turn--typing span { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: dot 1s infinite ease-in-out; }
+.turn--typing span:nth-child(2) { animation-delay: .15s; } .turn--typing span:nth-child(3) { animation-delay: .3s; }
+.turn--us .chips { margin-top: 12px; }
+@media (min-width: 720px) { .chat { max-width: 720px; margin: 0 auto; } }
+
+/* The start page leads with the conversation (owner, 25 Dec 2026: "this will be the focal point of the website"). */
+.hero { margin: 4px 0 18px; }
+.hero .composer { position: static; box-shadow: 0 10px 34px rgba(0, 0, 0, .35); }
+.hero__ideas { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.hero__ideas .chip { font-weight: 500; font-size: 13.5px; color: var(--label); }
+.hero__or { display: flex; align-items: center; gap: 12px; margin: 22px 0 4px; color: var(--muted); font-size: 13px; }
+.hero__or::before, .hero__or::after { content: ''; flex: 1; height: 1px; background: var(--line); }

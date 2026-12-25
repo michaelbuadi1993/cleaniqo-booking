@@ -104,7 +104,47 @@ function Handover({ onSend, onClose, busy }) {
   );
 }
 
-export default function Chat({ onClose, onForm }) {
+/** The message box, laid out like the AI chat apps people already know: it grows as you type; + adds a photo or video;
+ *  the microphone records a voice note; the round arrow sends (Enter sends, Shift+Enter is a new line). */
+export function Composer({ text, setText, onSend, onFile, onVoice, rec, recSecs = 0, busy, ready = true, inputRef, autoFocus, placeholder = 'Message Cleaniqo…' }) {
+  const fileIn = useRef(null);
+  const own = useRef(null);
+  const box = inputRef || own;
+  const grow = (el) => { if (!el) return; el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 168)}px`; };
+  useEffect(() => { if (!text) grow(box.current); }, [text]);   // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <form className="composer" onSubmit={(e) => { e.preventDefault(); onSend(); }}>
+      <input ref={fileIn} type="file" accept="image/*,video/*" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
+      {rec
+        ? <div className="composer__rec" role="status"><span className="composer__dot" aria-hidden="true" />Recording {clock(recSecs)}<small>Tap the square to send</small></div>
+        : (
+          <textarea ref={box} className="composer__in" rows={1} value={text} placeholder={placeholder} aria-label="Message" maxLength={2000}
+            enterKeyHint="send" autoFocus={autoFocus}
+            onChange={(e) => { setText(e.target.value); grow(e.target); }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); onSend(); } }} />
+        )}
+      <div className="composer__row">
+        <button type="button" className="composer__btn" aria-label="Add a photo or video" title="Add a photo or video" onClick={() => fileIn.current?.click()} disabled={busy || !ready || !!rec}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        </button>
+        <span className="composer__gap" />
+        {!text.trim() && (
+          <button type="button" className={`composer__btn${rec ? ' composer__btn--rec' : ''}`} aria-label={rec ? 'Stop and send the voice note' : 'Record a voice note'}
+            title={rec ? 'Stop and send' : 'Voice note'} onClick={onVoice} disabled={busy || !ready}>
+            {rec
+              ? <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" className="fill" /></svg>
+              : <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>}
+          </button>
+        )}
+        <button type="submit" className="composer__send" aria-label="Send" title="Send" disabled={busy || !ready || !text.trim() || !!rec}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export default function Chat({ onClose, onForm, start }) {
   const [conv, setConv] = useState(load);              // { id, token }
   const [draft, setDraft] = useState(null);
   const [msgs, setMsgs] = useState([]);                // { who: 'me' | 'us', text }
@@ -118,15 +158,13 @@ export default function Chat({ onClose, onForm }) {
   const end = useRef(null);
   const box = useRef(null);
   const [recSecs, setRecSecs] = useState(0);
-  // The box grows with the message, up to about six lines, like the chat apps people know.
-  const grow = (el) => { if (!el) return; el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 168)}px`; };
-  useEffect(() => { if (!text) grow(box.current); }, [text]);
   useEffect(() => {
     if (!rec) { setRecSecs(0); return undefined; }
     const t = setInterval(() => setRecSecs((n) => n + 1), 1000);
     return () => clearInterval(t);
   }, [rec]);
-  const fileIn = useRef(null);
+  const convRef = useRef(conv);
+  useEffect(() => { convRef.current = conv; }, [conv]);
 
   const us = (t) => t && setMsgs((m) => [...m, { who: 'us', text: t }]);
   const me = (t) => t && setMsgs((m) => [...m, { who: 'me', text: t }]);
@@ -143,12 +181,19 @@ export default function Chat({ onClose, onForm }) {
   useEffect(() => {
     track('step', { step: 'chat_open' });
     run(async () => {
-      if (conv) {
+      if (conv && !start) {
         try { const r = await api.chat('get', conv); setDraft(r.draft); us('Welcome back. Carry on where you left off.'); return; } catch (_) { keep(null); }
       }
       const r = await api.chat('start', {});
       const c = { id: r.draft.id, token: r.token };
-      keep(c); setConv(c); setDraft(r.draft); us(r.reply);
+      keep(c); setConv(c); convRef.current = c; setDraft(r.draft);
+      if (!start) us(r.reply);
+    }).then(() => {
+      // Carry on with what they began on the start page: their words, a photo, or a voice note.
+      if (!start || !convRef.current) return;
+      if (start.text) say(start.text);
+      else if (start.file) sendFile(start.file);
+      else if (start.voice) voice();
     });
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); }, [msgs, quote, human]);
@@ -162,9 +207,11 @@ export default function Chat({ onClose, onForm }) {
     }
   };
 
-  const say = () => {
-    const t = text.trim(); if (!t || !conv) return;
-    setText(''); me(t);
+  const say = (given) => {
+    const conv = convRef.current;
+    const t = (given ?? text).trim(); if (!t || !conv) return;
+    if (given == null) setText('');
+    me(t);
     run(async () => {
       const r = await api.chat('say', { ...conv, text: t });
       setDraft(r.draft); setQuote(null); us(r.reply);
@@ -195,6 +242,7 @@ export default function Chat({ onClose, onForm }) {
 
   // A photo or short video from the camera or gallery.
   const sendFile = (file) => {
+    const conv = convRef.current;
     if (!file || !conv) return;
     const kind = file.type.startsWith('video/') ? 'video' : 'photo';
     me(kind === 'video' ? '🎥 Video' : '📷 Photo');
@@ -227,7 +275,7 @@ export default function Chat({ onClose, onForm }) {
         stream.getTracks().forEach((t) => t.stop()); setRec(null);
         const file = new File(parts, `voice.${type.split('/')[1]}`, { type });
         me('🎤 Voice note');
-        run(async () => { const res = await api.chatUpload(conv, 'voice', file); us(res.reply); track('step', { step: 'chat_voice' }); });
+        run(async () => { const res = await api.chatUpload(convRef.current, 'voice', file); us(res.reply); track('step', { step: 'chat_voice' }); });
       };
       r.start(); setRec(r);
       setTimeout(() => r.state === 'recording' && r.stop(), 120000);   // two minutes at most
@@ -247,8 +295,8 @@ export default function Chat({ onClose, onForm }) {
       </div>
       <div className="chat__log" aria-live="polite">
         {msgs.map((m, i) => (
-          <div key={i} className={`bub bub--${m.who}`}>
-            {m.text}
+          <div key={i} className={m.who === 'us' ? 'turn turn--us' : 'turn turn--me'}>
+            {m.who === 'us' ? <p className="turn__text">{m.text}</p> : m.text}
             {i === last && m.who === 'us' && offer === 'photos_done' && !human && !done && (
               <div className="chips"><button type="button" className="chip chip--go" disabled={busy} onClick={photosDone}>That’s all my photos</button></div>
             )}
@@ -259,39 +307,12 @@ export default function Chat({ onClose, onForm }) {
         ))}
         {quote && !done && <QuoteCard quote={quote} onBook={book} onForm={toForm} busy={busy} />}
         {human && !done && <Handover onSend={handover} onClose={() => setHuman(false)} busy={busy} />}
-        {busy && <div className="bub bub--us bub--typing" aria-label="Cleaniqo is typing"><span /><span /><span /></div>}
+        {busy && <div className="turn turn--us turn--typing" aria-label="Cleaniqo is typing"><span /><span /><span /></div>}
         {error && <div className="msg msg--amber" role="status">{error}</div>}
         <div ref={end} />
       </div>
       {!done && (
-        <form className="composer" onSubmit={(e) => { e.preventDefault(); say(); }}>
-          <input ref={fileIn} type="file" accept="image/*,video/*" hidden onChange={(e) => { sendFile(e.target.files?.[0]); e.target.value = ''; }} />
-          {rec
-            ? <div className="composer__rec" role="status"><span className="composer__dot" aria-hidden="true" />Recording {clock(recSecs)}<small>Tap the square to send</small></div>
-            : (
-              <textarea ref={box} className="composer__in" rows={1} value={text} placeholder="Message Cleaniqo…" aria-label="Message" maxLength={2000}
-                enterKeyHint="send"
-                onChange={(e) => { setText(e.target.value); grow(e.target); }}
-                onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); say(); } }} />
-            )}
-          <div className="composer__row">
-            <button type="button" className="composer__btn" aria-label="Add a photo or video" title="Add a photo or video" onClick={() => fileIn.current?.click()} disabled={busy || !conv || !!rec}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-            </button>
-            <span className="composer__gap" />
-            {!text.trim() && (
-              <button type="button" className={`composer__btn${rec ? ' composer__btn--rec' : ''}`} aria-label={rec ? 'Stop and send the voice note' : 'Record a voice note'}
-                title={rec ? 'Stop and send' : 'Voice note'} onClick={voice} disabled={busy || !conv}>
-                {rec
-                  ? <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" className="fill" /></svg>
-                  : <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>}
-              </button>
-            )}
-            <button type="submit" className="composer__send" aria-label="Send" title="Send" disabled={busy || !conv || !text.trim() || !!rec}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
-            </button>
-          </div>
-        </form>
+        <Composer text={text} setText={setText} onSend={() => say()} onFile={sendFile} onVoice={voice} rec={rec} recSecs={recSecs} busy={busy} ready={!!conv} inputRef={box} />
       )}
       <p className="chat__foot">Prices come from our price list, and a person checks anything from photos. <button type="button" className="chat__alt" onClick={toForm}>Book with the form instead</button></p>
     </div>
