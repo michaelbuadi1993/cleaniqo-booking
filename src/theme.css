@@ -85,6 +85,8 @@ h1 + .g2, h1 + .g3, h1 + .gflex, h1 + .list, h1 + .inp, h1 + .lbl, h1 + .row2 { 
 .sum { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; font-size: 15px; padding: 16px; border-radius: 16px; background: var(--card); margin: 24px 0 0; }
 .sum .k { color: var(--muted); }
 .sum .v { text-align: right; color: #fff; }
+.sum .sum__why { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.sum .sum__why b { color: #fff; font-weight: 600; }
 .sum .sum__total { font-weight: 700; color: #fff; font-size: 18px; padding-top: 8px; border-top: 1px solid var(--line); }
 .sum--info { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
 .sum--info div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; }

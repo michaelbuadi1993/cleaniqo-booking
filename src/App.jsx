@@ -300,7 +300,11 @@ export default function App() {
   const extraCosts = s.link && Array.isArray(s.extraCosts) ? s.extraCosts : [];
   const extraCostTotal = extraCosts.reduce((a, c) => a + c.amount, 0);
   const agreed = s.link && s.agreed ? s.agreed : null;
-  const total = agreed ? agreed.total : Math.round((quote.total - discAmount + photoExtra + extraCostTotal) * 100) / 100;
+  // Timing surcharges (same day, Sunday, bank holiday …): the server works them out for the chosen day and time and
+  // they are shown, explained, before payment. None while Cleaniqo's switch is off, and none on an agreed price.
+  const [surch, setSurch] = useState({ key: '', lines: [], total: 0 });
+  const surchTotal = agreed ? 0 : surch.total;
+  const total = agreed ? agreed.total : Math.round((quote.total - discAmount + photoExtra + extraCostTotal + surchTotal) * 100) / 100;
 
   // Over about 4 hours for one cleaner, we may send a team (owner, 26 Oct 2026: "for specific jobs we may send a team").
   const bigJob = !!quote.etaOne && quote.etaOne[1] > 4;
@@ -424,6 +428,23 @@ export default function App() {
   const [nudge, setNudge] = useState('');            // one-page booking: the field Book took them to
   const choices = () => ({ service, ...(service === 'specialist' ? {} : { propertyType: s.size, extraBathrooms: Math.min(Math.max(s.baths - 1, 0), 4) }),
     extras: quote.extrasLines.filter((l) => !l.key.endsWith('_minimum')).map((l) => ({ key: l.key, qty: l.qty })) });
+  const surchKey = s.day && s.time && service && !agreed && (service === 'specialist' || s.size)
+    ? JSON.stringify({ ...choices(), bookingDate: s.day, startTime: s.time, link: s.link || null }) : '';
+  useEffect(() => {
+    if (!surchKey) { setSurch({ key: '', lines: [], total: 0 }); return undefined; }
+    let live = true;
+    const t = setTimeout(async () => {
+      try {
+        const { link, ...body } = JSON.parse(surchKey);
+        const r = await api.surcharges({ ...body, ...(link ? { bookingLink: link } : {}) });
+        const lines = Array.isArray(r.lines) ? r.lines.filter((l) => l && Number(l.amount) > 0).map((l) => ({ key: l.key, label: String(l.label || ''), why: String(l.why || ''), amount: Number(l.amount) })) : [];
+        if (live) setSurch({ key: surchKey, lines, total: Math.round(lines.reduce((a, l) => a + l.amount, 0) * 100) / 100 });
+      } catch (e) {
+        if (live) setSurch({ key: surchKey, lines: [], total: 0 });   // the server checks again at booking; a mismatch asks them to refresh
+      }
+    }, 250);
+    return () => { live = false; clearTimeout(t); };
+  }, [surchKey]);
   const applyCode = async () => {
     const code = codeIn.trim().toUpperCase().replace(/\s+/g, '');
     if (!code) return;
@@ -468,11 +489,16 @@ export default function App() {
     extraCosts.forEach((c) => lines.push([c.label, money(c.amount)]));
     if (discAmount > 0) lines.push([`Discount: ${s.disc.code}`, `−${money(discAmount)}`]);
     if (photoExtra > 0) lines.push([`From your photos: ${LEVEL_TEXT[s.ph.level].toLowerCase()} (provisional)`, money(photoExtra)]);
+    surch.lines.forEach((l) => lines.push([l.label, money(l.amount)]));
     return lines;
   };
   const sumBox = (
     <div className="sum">
       {priceLines().map(([k, v]) => <Fragment key={k}><span className="k">{k}</span><span className="v">{v}</span></Fragment>)}
+      {!agreed && surch.lines.length > 0 && (
+        <span className="sum__why">{surch.lines.map((l) => <span key={l.key}><b>{l.label}:</b> {l.why}</span>)}
+          <span>Shown here before you pay, never added later.</span></span>
+      )}
       <span className="sum__total">Total</span><span className="v sum__total">{money(total)}</span>
       {eta && <span className="sum__eta">About {eta}{bigJob ? ' for one cleaner' : ''}</span>}
     </div>
