@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { addonsFor, money } from './pricing.js';
 import { api, WHATSAPP_URL } from './api.js';
 import { track } from './track';
+import { shrink } from './shrink.js';
 
 const KEEP = 'cleaniqo_chat';
 const TIMES = ['08:00', '09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00'];
@@ -111,6 +112,7 @@ export default function Chat({ onClose, onForm }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [human, setHuman] = useState(false);
+  const [offer, setOffer] = useState(null);           // 'photos_done' after a photo
   const [rec, setRec] = useState(null);                // the voice recorder while recording
   const end = useRef(null);
   const fileIn = useRef(null);
@@ -185,7 +187,20 @@ export default function Chat({ onClose, onForm }) {
     if (!file || !conv) return;
     const kind = file.type.startsWith('video/') ? 'video' : 'photo';
     me(kind === 'video' ? '🎥 Video' : '📷 Photo');
-    run(async () => { const r = await api.chatUpload(conv, kind, file); us(r.reply); track('step', { step: `chat_${kind}` }); });
+    run(async () => {
+      const send = kind === 'photo' ? (await shrink(file)) || file : file;   // a smaller JPEG, which the photo check can read
+      const r = await api.chatUpload(conv, kind, send);
+      us(r.reply); setOffer(r.offer || null); track('step', { step: `chat_${kind}` });
+    });
+  };
+  // "That's all my photos": the photos are looked at and passed to a person, who confirms the price.
+  const photosDone = () => {
+    me('That’s all my photos'); setOffer(null);
+    run(async () => {
+      const r = await api.chat('photos-check', conv);
+      us(r.reply); track('step', { step: r.checked ? 'chat_photo_check' : 'chat_photo_team' });
+      if (r.offer === 'handover') setHuman(true);
+    });
   };
   // A voice note: tap to record, tap again to send.
   const voice = async () => {
@@ -223,7 +238,10 @@ export default function Chat({ onClose, onForm }) {
         {msgs.map((m, i) => (
           <div key={i} className={`bub bub--${m.who}`}>
             {m.text}
-            {i === last && m.who === 'us' && !quote && !human && !done && draft && (
+            {i === last && m.who === 'us' && offer === 'photos_done' && !human && !done && (
+              <div className="chips"><button type="button" className="chip chip--go" disabled={busy} onClick={photosDone}>That’s all my photos</button></div>
+            )}
+            {i === last && m.who === 'us' && offer !== 'photos_done' && !quote && !human && !done && draft && (
               <Controls next={draft.next} state={draft.state} onSet={tap} busy={busy} />
             )}
           </div>
