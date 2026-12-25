@@ -1,0 +1,247 @@
+// Book by chatting (owner, 25 Dec 2026): a short, natural conversation beside the normal form, never instead of it.
+// Type, tap or talk: each reply comes with the next thing to tap where tapping is quicker. The price is the same as the
+// form's; "Book and pay" opens the normal checkout with everything filled in. "Talk to a person" is always there.
+// The page only shows what the server says: it never works out a price or books anything itself.
+import { useEffect, useRef, useState } from 'react';
+import { addonsFor, money } from './pricing.js';
+import { api, WHATSAPP_URL } from './api.js';
+import { track } from './track';
+
+const KEEP = 'cleaniqo_chat';
+const TIMES = ['08:00', '09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00'];
+const SIZES = [['house_share', 'Room in a house share'], ['studio', 'Studio'], ['one_bed', '1 bed'], ['two_bed', '2 bed'], ['three_bed', '3 bed'], ['four_bed', '4 bed'], ['five_bed', '5 bed'], ['six_bed', '6 bed']];
+
+const london = (offset) => {
+  const d = new Date(Date.now() + offset * 86400000);
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(d);   // YYYY-MM-DD
+};
+const dayLabel = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+
+function load() { try { return JSON.parse(sessionStorage.getItem(KEEP) || 'null'); } catch (_) { return null; } }
+function keep(v) { try { if (v) sessionStorage.setItem(KEEP, JSON.stringify(v)); else sessionStorage.removeItem(KEEP); } catch (_) { /* private mode */ } }
+
+/** The quick taps under the latest reply, chosen by what the conversation still needs. */
+function Controls({ next, state, onSet, busy }) {
+  const [pc, setPc] = useState('');
+  const [picked, setPicked] = useState({});
+  if (!next) return null;
+  const chip = (label, patch, key) => <button key={key || label} type="button" className="chip" disabled={busy} onClick={() => onSet(patch, label)}>{label}</button>;
+  switch (next.control) {
+    case 'service': return <div className="chips">{(next.options?.choices || []).map(([k, l]) => chip(l, { service: k }, k))}</div>;
+    case 'size': return <div className="chips">{SIZES.map(([k, l]) => chip(l, { size: k }, k))}</div>;
+    case 'count': return <div className="chips">{[1, 2, 3, 4, 5].map((n) => chip(String(n), { baths: n }))}</div>;
+    case 'items': {
+      const opts = addonsFor('specialist').flatMap((t) => t.options.map((o) => ({ key: o.key, label: t.options.length === 1 ? t.label : `${t.label}: ${o.label}` })));
+      const n = Object.values(picked).filter(Boolean).length;
+      return (
+        <div className="chips">
+          {opts.map((o) => (
+            <button key={o.key} type="button" className="chip" aria-pressed={picked[o.key] ? 'true' : 'false'} disabled={busy}
+              onClick={() => setPicked((x) => ({ ...x, [o.key]: !x[o.key] }))}>{o.label}</button>
+          ))}
+          <button type="button" className="chip chip--go" disabled={busy || !n}
+            onClick={() => onSet({ addons: Object.fromEntries(Object.keys(picked).filter((k) => picked[k]).map((k) => [k, 1])) }, opts.filter((o) => picked[o.key]).map((o) => o.label).join(', '))}>
+            Done{n ? ` (${n})` : ''}
+          </button>
+        </div>
+      );
+    }
+    case 'postcode':
+      return (
+        <form className="chips" onSubmit={(e) => { e.preventDefault(); if (pc.trim()) onSet({ postcode: pc.trim() }, pc.trim().toUpperCase()); }}>
+          <input className="inp inp--pc chat__pc" value={pc} onChange={(e) => setPc(e.target.value.toUpperCase())} placeholder="e.g. SE5 8JA" autoComplete="postal-code" aria-label="Postcode" />
+          <button type="submit" className="chip chip--go" disabled={busy || pc.trim().length < 5}>OK</button>
+        </form>
+      );
+    case 'date':
+      return (
+        <div className="chips">
+          {[1, 2, 3, 4, 5, 6, 7].map((o) => { const iso = london(o); return chip(dayLabel(iso), { day: iso }, iso); })}
+          <label className="chip chip--date">Another day
+            <input type="date" min={london(1)} max={london(120)} onChange={(e) => e.target.value && onSet({ day: e.target.value }, dayLabel(e.target.value))} />
+          </label>
+        </div>
+      );
+    case 'time': return <div className="chips">{TIMES.map((t) => chip(t, { time: t }))}</div>;
+    default: return null;
+  }
+}
+
+function QuoteCard({ quote, onBook, onForm, busy }) {
+  return (
+    <div className="qcard">
+      {quote.lines.map((l, i) => (
+        <div key={i} className="qcard__l"><span>{l.label}{l.why ? <small> · {l.why}</small> : null}</span><span>{money(l.amount)}</span></div>
+      ))}
+      <div className="qcard__t"><span>Total</span><span>{money(quote.total)}</span></div>
+      <p className="qcard__n">{quote.time_note} You pay on the next page, the same secure checkout as always.</p>
+      <button type="button" className="btn" disabled={busy} onClick={onBook}>Book and pay</button>
+      <button type="button" className="link" onClick={onForm}>Change something on the form</button>
+    </div>
+  );
+}
+
+function Handover({ onSend, onClose, busy }) {
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  return (
+    <div className="hcard" role="dialog" aria-label="Talk to a person">
+      <p><strong>Talk to a person</strong><br />Leave your name and number and the team will call you, or message us now.</p>
+      <a className="btn btn--wa" href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer" onClick={() => track('step', { step: 'chat_whatsapp' })}>Message us on WhatsApp</a>
+      <label className="lbl" htmlFor="ho-n">Your name</label>
+      <input id="ho-n" className="inp" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
+      <label className="lbl" htmlFor="ho-p">Phone</label>
+      <input id="ho-p" className="inp" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" autoComplete="tel" placeholder="07123 456789" />
+      <button type="button" className="btn" disabled={busy || name.trim().length < 2 || phone.replace(/\D/g, '').length < 10} onClick={() => onSend(name, phone)}>Call me back</button>
+      <button type="button" className="link" onClick={onClose}>Back to the chat</button>
+    </div>
+  );
+}
+
+export default function Chat({ onClose, onForm }) {
+  const [conv, setConv] = useState(load);              // { id, token }
+  const [draft, setDraft] = useState(null);
+  const [msgs, setMsgs] = useState([]);                // { who: 'me' | 'us', text }
+  const [quote, setQuote] = useState(null);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [human, setHuman] = useState(false);
+  const [rec, setRec] = useState(null);                // the voice recorder while recording
+  const end = useRef(null);
+  const fileIn = useRef(null);
+
+  const us = (t) => t && setMsgs((m) => [...m, { who: 'us', text: t }]);
+  const me = (t) => t && setMsgs((m) => [...m, { who: 'me', text: t }]);
+  const run = async (fn) => {
+    setBusy(true); setError('');
+    try { await fn(); } catch (e) {
+      if (/conversation has ended/i.test(e.message || '')) { keep(null); setConv(null); }
+      setError(e.message || 'Something went wrong. You can use the form, or talk to us.');
+    }
+    setBusy(false);
+  };
+
+  // Start, or carry on after a reload.
+  useEffect(() => {
+    track('step', { step: 'chat_open' });
+    run(async () => {
+      if (conv) {
+        try { const r = await api.chat('get', conv); setDraft(r.draft); us('Welcome back. Carry on where you left off.'); return; } catch (_) { keep(null); }
+      }
+      const r = await api.chat('start', {});
+      const c = { id: r.draft.id, token: r.token };
+      keep(c); setConv(c); setDraft(r.draft); us(r.reply);
+    });
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); }, [msgs, quote, human]);
+
+  // Everything needed: price it straight away.
+  const priceIfReady = async (d) => {
+    if (d && !d.missing.length && !d.handed_over) {
+      const p = await api.chat('price', conv);
+      setDraft(p.draft); setQuote(p.quote); us(p.reply);
+      track('price_shown', { service: d.state.service, amount: p.quote.total.toFixed(2), detail: { path: 'chat' } });
+    }
+  };
+
+  const say = () => {
+    const t = text.trim(); if (!t || !conv) return;
+    setText(''); me(t);
+    run(async () => {
+      const r = await api.chat('say', { ...conv, text: t });
+      setDraft(r.draft); setQuote(null); us(r.reply);
+      if (r.offer === 'handover') { setHuman(true); return; }
+      await priceIfReady(r.draft);
+    });
+  };
+  const tap = (patch, label) => {
+    me(label);
+    run(async () => {
+      const r = await api.chat('set', { ...conv, patch });
+      setDraft(r.draft); setQuote(null);
+      if (r.draft.missing.length) us(r.reply); else await priceIfReady(r.draft);
+    });
+  };
+  const book = () => run(async () => {
+    const r = await api.chat('book', conv);
+    track('step', { step: 'chat_book', service: draft?.state?.service, amount: quote ? quote.total.toFixed(2) : undefined });
+    keep(null);
+    const url = new URL(r.link); url.protocol = window.location.protocol; url.host = window.location.host;   // stay on this site (and the test site on test)
+    (window.top || window).location.href = url.toString();
+  });
+  const handover = (name, phone) => run(async () => {
+    const r = await api.chat('handover', { ...conv, name, phone, reason: 'asked for a person' });
+    setDraft(r.draft); setHuman(false); us(r.reply);
+    track('step', { step: 'chat_handover', service: draft?.state?.service || undefined });
+  });
+
+  // A photo or short video from the camera or gallery.
+  const sendFile = (file) => {
+    if (!file || !conv) return;
+    const kind = file.type.startsWith('video/') ? 'video' : 'photo';
+    me(kind === 'video' ? '🎥 Video' : '📷 Photo');
+    run(async () => { const r = await api.chatUpload(conv, kind, file); us(r.reply); track('step', { step: `chat_${kind}` }); });
+  };
+  // A voice note: tap to record, tap again to send.
+  const voice = async () => {
+    if (rec) { rec.stop(); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const type = ['audio/webm', 'audio/mp4', 'audio/ogg'].find((t) => window.MediaRecorder && MediaRecorder.isTypeSupported(t));
+      if (!type) { stream.getTracks().forEach((t) => t.stop()); setError('Voice notes don’t work in this browser. You can type instead.'); return; }
+      const r = new MediaRecorder(stream, { mimeType: type });
+      const parts = [];
+      r.ondataavailable = (e) => e.data.size && parts.push(e.data);
+      r.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop()); setRec(null);
+        const file = new File(parts, `voice.${type.split('/')[1]}`, { type });
+        me('🎤 Voice note');
+        run(async () => { const res = await api.chatUpload(conv, 'voice', file); us(res.reply); track('step', { step: 'chat_voice' }); });
+      };
+      r.start(); setRec(r);
+      setTimeout(() => r.state === 'recording' && r.stop(), 120000);   // two minutes at most
+    } catch (_) { setError('We couldn’t use the microphone. You can type instead.'); }
+  };
+
+  const toForm = () => { track('step', { step: 'chat_to_form' }); keep(null); onForm(draft?.state || {}); };
+  const last = msgs.length - 1;
+  const done = draft?.handed_over;
+
+  return (
+    <div className="chat">
+      <div className="chat__top">
+        <button type="button" className="backb" onClick={onClose}>‹ Back</button>
+        <strong>Chat to book</strong>
+        <button type="button" className="chat__human" onClick={() => setHuman(true)} disabled={done}>Talk to a person</button>
+      </div>
+      <div className="chat__log" aria-live="polite">
+        {msgs.map((m, i) => (
+          <div key={i} className={`bub bub--${m.who}`}>
+            {m.text}
+            {i === last && m.who === 'us' && !quote && !human && !done && draft && (
+              <Controls next={draft.next} state={draft.state} onSet={tap} busy={busy} />
+            )}
+          </div>
+        ))}
+        {quote && !done && <QuoteCard quote={quote} onBook={book} onForm={toForm} busy={busy} />}
+        {human && !done && <Handover onSend={handover} onClose={() => setHuman(false)} busy={busy} />}
+        {busy && <div className="bub bub--us bub--typing" aria-label="Cleaniqo is typing"><span /><span /><span /></div>}
+        {error && <div className="msg msg--amber" role="status">{error}</div>}
+        <div ref={end} />
+      </div>
+      {!done && (
+        <form className="chat__bar" onSubmit={(e) => { e.preventDefault(); say(); }}>
+          <button type="button" className="chat__icon" aria-label="Send a photo or video" onClick={() => fileIn.current?.click()} disabled={busy || !conv}>📷</button>
+          <input ref={fileIn} type="file" accept="image/*,video/*" hidden onChange={(e) => { sendFile(e.target.files?.[0]); e.target.value = ''; }} />
+          <input className="chat__in" value={text} onChange={(e) => setText(e.target.value)} placeholder={rec ? 'Recording… tap the mic to send' : 'Type a message'}
+            aria-label="Message" disabled={!!rec} maxLength={2000} />
+          {text.trim()
+            ? <button type="submit" className="chat__send" disabled={busy || !conv}>Send</button>
+            : <button type="button" className={`chat__icon${rec ? ' chat__icon--rec' : ''}`} aria-label={rec ? 'Stop and send' : 'Record a voice note'} onClick={voice} disabled={busy || !conv}>🎤</button>}
+        </form>
+      )}
+      <p className="chat__foot">Prefer the form? <button type="button" className="chat__alt" onClick={toForm}>Book with the form</button> · Your details stay filled in.</p>
+    </div>
+  );
+}

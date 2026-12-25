@@ -2,6 +2,10 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { PROPERTY_TYPES, computeQuote, addonsFor, INCLUDED_NOTE, money, formatEta, validateUkPhone, validateUkPostcode } from './pricing.js';
 import { track } from './track';
 import { api, WHATSAPP_URL } from './api.js';
+import Chat from './Chat.jsx';
+
+// Book by chatting (184): shown only on a build made with VITE_CHAT_BOOKING=on (the test site first).
+const CHAT_ON = import.meta.env.VITE_CHAT_BOOKING === 'on';
 
 /*
  * The booking page, one question per screen (owner, 26 Oct 2026: "super simplified", "headache free").
@@ -246,6 +250,7 @@ export default function App() {
   // A booking link from our team (061): the clean is already chosen, so open on "Your details".
   const linkToken = params.get('link');
   const [linkNote, setLinkNote] = useState('');
+  const [chat, setChat] = useState(() => CHAT_ON && new URLSearchParams(window.location.search).get('chat') === '1');
   const [linkLoading, setLinkLoading] = useState(!!linkToken && !cancelled && !paid);
   useEffect(() => {
     if (!linkToken || cancelled || paid) return;
@@ -603,6 +608,7 @@ export default function App() {
       body = (
         <>
           {cancelled && !s.path && <div className="msg msg--amber">Payment cancelled. Nothing was taken.</div>}
+          {CHAT_ON && <button type="button" className="chatentry" onClick={() => setChat(true)}>💬 <span><strong>Just tell us what you need</strong><small>Type, talk or send a photo, and we’ll price it</small></span></button>}
           <div className="g2" role="group" aria-label={q}>
             <Tile icon="home" label="Clean my home" sub="One-off, deep or end of tenancy" onClick={() => setS({ ...INITIAL, path: 'home', i: 1 })} />
             <Tile icon="sofa" label="Carpets, sofas, ovens & more" sub="On their own" onClick={() => setS({ ...INITIAL, path: 'spec', i: 1 })} />
@@ -988,6 +994,25 @@ export default function App() {
       break;
     default:
       break;
+  }
+
+  // From the chat to the form: what they've told us so far is filled in, and they carry on from the first step.
+  const fromChat = (st) => {
+    setChat(false);
+    const path = st.service === 'specialist' ? 'spec' : st.service ? 'home' : '';
+    const addons = st.addons && typeof st.addons === 'object' ? st.addons : {};
+    const on = {};
+    if (path) addonsFor(path === 'spec' ? 'specialist' : st.service).forEach((t) => { if (t.options.some((o) => addons[o.key] > 0)) on[t.id] = true; });
+    setS({ ...INITIAL, path, service: path === 'home' ? st.service : '', size: st.size || '', baths: Number(st.baths) || 1, addons, on,
+      day: st.day || '', time: st.time || '', postcode: st.postcode || '', i: path ? 1 : 0 });
+  };
+  if (chat) {
+    return (
+      <div className="app"><div className="wrap">
+        <div className="top"><span /><img className="logo" src="/cleaniqo-logo.png" alt="Cleaniqo" /><span /></div>
+        <Chat onClose={() => setChat(false)} onForm={fromChat} />
+      </div></div>
+    );
   }
 
   const progress = done ? 100 : screens.length > 1 ? Math.round(((s.i + 1) / screens.length) * 100) : 6;

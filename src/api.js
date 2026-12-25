@@ -46,7 +46,18 @@ async function uploadSessionPhoto(sessionId, token, file) {
   return post('/api/public/quote/photo-session/done', { sessionId, token, photoId: slot.photoId });
 }
 
+// Book by chatting (184): the conversation's steps, and a photo / voice note / video sent the same way as booking photos.
+const chat = (step, body) => post(`/api/public/chat/${step}`, body);
+async function chatUpload(conv, kind, file) {
+  const slot = await post('/api/public/chat/media', { ...conv, kind, mime: file.type.split(';')[0], bytes: file.size });
+  const put = await fetch(slot.uploadUrl, { method: 'PUT', headers: { 'Content-Type': file.type.split(';')[0] }, body: file });
+  if (!put.ok) throw new Error('That didn’t upload. Try again, or describe it instead.');
+  return post('/api/public/chat/media-done', { ...conv, mediaId: slot.mediaId });
+}
+
 export const api = {
+  chat,
+  chatUpload,
   photoSession: (choices) => post('/api/public/quote/photo-session', choices),
   uploadSessionPhoto,
   checkPhotos: (sessionId, token) => post('/api/public/quote/photo-session/check', { sessionId, token }),
