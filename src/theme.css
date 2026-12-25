@@ -254,3 +254,8 @@ h1 + .msg { margin: 0 0 14px; }
 .chat__send { min-height: 48px; padding: 0 18px; border-radius: 99px; border: 0; background: var(--accent); color: var(--accent-ink); font-weight: 700; }
 .chat__foot { margin: 6px 0 0; text-align: center; color: var(--muted); font-size: 13px; }
 .chat__alt { background: none; border: 0; padding: 0; color: var(--accent); font-weight: 600; font-size: 13px; text-decoration: underline; }
+.qcard__h { margin: 0 0 8px; font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--teal); }
+.qcard__row { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.qcard__row:last-of-type { border-bottom: 0; }
+.qcard__row .qcard__l { padding: 0; font-weight: 600; color: #fff; }
+.qcard__why { margin: 3px 0 0; color: var(--muted); font-size: 13px; line-height: 1.45; }

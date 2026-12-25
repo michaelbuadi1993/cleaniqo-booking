@@ -70,8 +70,12 @@ function Controls({ next, state, onSet, busy }) {
 function QuoteCard({ quote, onBook, onForm, busy }) {
   return (
     <div className="qcard">
+      <p className="qcard__h">How your price is worked out</p>
       {quote.lines.map((l, i) => (
-        <div key={i} className="qcard__l"><span>{l.label}{l.why ? <small> · {l.why}</small> : null}</span><span>{money(l.amount)}</span></div>
+        <div key={i} className="qcard__row">
+          <div className="qcard__l"><span>{l.label}</span><span>{money(l.amount)}</span></div>
+          {l.why && <p className="qcard__why">{l.why}</p>}
+        </div>
       ))}
       <div className="qcard__t"><span>Total</span><span>{money(quote.total)}</span></div>
       <p className="qcard__n">{quote.time_note} You pay on the next page, the same secure checkout as always.</p>
