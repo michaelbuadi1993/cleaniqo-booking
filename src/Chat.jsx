@@ -16,6 +16,7 @@ const london = (offset) => {
   const d = new Date(Date.now() + offset * 86400000);
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(d);   // YYYY-MM-DD
 };
+const clock = (n) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
 const dayLabel = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 function load() { try { return JSON.parse(sessionStorage.getItem(KEEP) || 'null'); } catch (_) { return null; } }
@@ -115,6 +116,16 @@ export default function Chat({ onClose, onForm }) {
   const [offer, setOffer] = useState(null);           // 'photos_done' after a photo
   const [rec, setRec] = useState(null);                // the voice recorder while recording
   const end = useRef(null);
+  const box = useRef(null);
+  const [recSecs, setRecSecs] = useState(0);
+  // The box grows with the message, up to about six lines, like the chat apps people know.
+  const grow = (el) => { if (!el) return; el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 168)}px`; };
+  useEffect(() => { if (!text) grow(box.current); }, [text]);
+  useEffect(() => {
+    if (!rec) { setRecSecs(0); return undefined; }
+    const t = setInterval(() => setRecSecs((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, [rec]);
   const fileIn = useRef(null);
 
   const us = (t) => t && setMsgs((m) => [...m, { who: 'us', text: t }]);
@@ -253,17 +264,36 @@ export default function Chat({ onClose, onForm }) {
         <div ref={end} />
       </div>
       {!done && (
-        <form className="chat__bar" onSubmit={(e) => { e.preventDefault(); say(); }}>
-          <button type="button" className="chat__icon" aria-label="Send a photo or video" onClick={() => fileIn.current?.click()} disabled={busy || !conv}>📷</button>
+        <form className="composer" onSubmit={(e) => { e.preventDefault(); say(); }}>
           <input ref={fileIn} type="file" accept="image/*,video/*" hidden onChange={(e) => { sendFile(e.target.files?.[0]); e.target.value = ''; }} />
-          <input className="chat__in" value={text} onChange={(e) => setText(e.target.value)} placeholder={rec ? 'Recording… tap the mic to send' : 'Type a message'}
-            aria-label="Message" disabled={!!rec} maxLength={2000} />
-          {text.trim()
-            ? <button type="submit" className="chat__send" disabled={busy || !conv}>Send</button>
-            : <button type="button" className={`chat__icon${rec ? ' chat__icon--rec' : ''}`} aria-label={rec ? 'Stop and send' : 'Record a voice note'} onClick={voice} disabled={busy || !conv}>🎤</button>}
+          {rec
+            ? <div className="composer__rec" role="status"><span className="composer__dot" aria-hidden="true" />Recording {clock(recSecs)}<small>Tap the square to send</small></div>
+            : (
+              <textarea ref={box} className="composer__in" rows={1} value={text} placeholder="Message Cleaniqo…" aria-label="Message" maxLength={2000}
+                enterKeyHint="send"
+                onChange={(e) => { setText(e.target.value); grow(e.target); }}
+                onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); say(); } }} />
+            )}
+          <div className="composer__row">
+            <button type="button" className="composer__btn" aria-label="Add a photo or video" title="Add a photo or video" onClick={() => fileIn.current?.click()} disabled={busy || !conv || !!rec}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            </button>
+            <span className="composer__gap" />
+            {!text.trim() && (
+              <button type="button" className={`composer__btn${rec ? ' composer__btn--rec' : ''}`} aria-label={rec ? 'Stop and send the voice note' : 'Record a voice note'}
+                title={rec ? 'Stop and send' : 'Voice note'} onClick={voice} disabled={busy || !conv}>
+                {rec
+                  ? <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" className="fill" /></svg>
+                  : <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>}
+              </button>
+            )}
+            <button type="submit" className="composer__send" aria-label="Send" title="Send" disabled={busy || !conv || !text.trim() || !!rec}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
+            </button>
+          </div>
         </form>
       )}
-      <p className="chat__foot">Prefer the form? <button type="button" className="chat__alt" onClick={toForm}>Book with the form</button> · Your details stay filled in.</p>
+      <p className="chat__foot">Prices come from our price list, and a person checks anything from photos. <button type="button" className="chat__alt" onClick={toForm}>Book with the form instead</button></p>
     </div>
   );
 }

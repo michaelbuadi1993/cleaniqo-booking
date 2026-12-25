@@ -259,3 +259,26 @@ h1 + .msg { margin: 0 0 14px; }
 .qcard__row:last-of-type { border-bottom: 0; }
 .qcard__row .qcard__l { padding: 0; font-weight: 600; color: #fff; }
 .qcard__why { margin: 3px 0 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
+
+/* The message box, laid out like the AI chat apps people already know (owner, 25 Dec 2026). */
+.composer { position: sticky; bottom: 8px; margin-top: 8px; padding: 10px 10px 8px 14px; border-radius: 26px; border: 1px solid var(--line-hi);
+  background: var(--card); box-shadow: 0 8px 28px rgba(0, 0, 0, .35); }
+.composer:focus-within { border-color: rgba(0, 255, 136, .55); }
+.composer__in { display: block; width: 100%; min-height: 26px; max-height: 168px; padding: 4px 2px; border: 0; outline: none; resize: none; overflow-y: auto;
+  background: transparent; color: #fff; font: inherit; font-size: 16px; line-height: 1.5; }
+.composer__in::placeholder { color: var(--muted); }
+.composer__rec { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 2px; color: #fff; font-size: 15px; font-weight: 600; }
+.composer__rec small { margin-left: auto; color: var(--muted); font-weight: 400; font-size: 13px; }
+.composer__dot { width: 9px; height: 9px; border-radius: 50%; background: var(--red); animation: dot 1s infinite; }
+.composer__row { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.composer__gap { flex: 1; }
+.composer__btn, .composer__send { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; padding: 0; cursor: pointer; }
+.composer__btn { border: 1px solid var(--line-hi); background: transparent; color: var(--label); }
+.composer__btn:hover:not([disabled]) { background: var(--card-hi); color: #fff; }
+.composer__btn--rec { border-color: var(--red); color: var(--red); }
+.composer__send { border: 0; background: var(--accent); color: var(--accent-ink); }
+.composer__send[disabled] { background: var(--card-hi); color: var(--muted); cursor: default; }
+.composer__btn[disabled] { opacity: .45; cursor: default; }
+.composer svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.composer svg .fill { fill: currentColor; stroke: none; }
+.chat__foot { margin: 8px 0 4px; }
