@@ -326,3 +326,20 @@ h1 + .msg { margin: 0 0 14px; }
 .ww .inp--pc { max-width: 220px; }
 .ww .chips { margin-top: 2px; }
 .ww .btn { margin-top: 10px; }
+/* Interactive price card and real-life examples (owner, 27 Dec 2026). */
+.qcard__edit { display: flex; flex-wrap: wrap; gap: 14px 22px; padding: 4px 0 10px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.qcard__edit > span { display: inline-flex; align-items: center; gap: 10px; color: var(--label); font-size: 14px; }
+.qcard__row .stp--sm, .qcard__row .link--sm { margin-top: 6px; }
+.link--sm { font-size: 13px; padding: 0; min-height: 0; }
+.qcard__add { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.qcard__add .chip small, .chip small { color: var(--muted); font-weight: 500; margin-left: 4px; }
+.chip--maybe { border-style: dashed; }
+.chip[disabled] small { color: var(--muted); }
+.look { align-self: stretch; padding: 12px; border-radius: 18px; border: 1px solid var(--line-hi); background: var(--card); }
+.look__row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.look__img { display: block; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; background: var(--card-hi); }
+.look__img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.look__credit { margin: 6px 0 0; font-size: 11px; color: var(--muted); }
+.look__credit a { color: var(--muted); }
+.look__item { margin: 8px 0 0; font-size: 14px; color: var(--label); }
+.qcard__row .link--sm { display: block; text-align: left; margin-left: 0; }

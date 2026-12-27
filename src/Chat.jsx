@@ -3,7 +3,7 @@
 // form's; "Book and pay" opens the normal checkout with everything filled in. "Talk to a person" is always there.
 // The page only shows what the server says: it never works out a price or books anything itself.
 import { useEffect, useRef, useState } from 'react';
-import { addonsFor, money } from './pricing.js';
+import { ADDONS, addonsFor, money } from './pricing.js';
 import { api, WHATSAPP_URL } from './api.js';
 import { track } from './track';
 import { shrink } from './shrink.js';
@@ -104,11 +104,21 @@ function Controls({ next, state, onSet, busy }) {
 }
 
 /** Postcode, day and time together, on the price card (27 Dec 2026: fewer steps). Sends what's filled in at once. */
-function WhenWhere({ state, missing, onSet, busy }) {
+function WhenWhere({ state, missing, onSet, getTimes, busy }) {
   const [pc, setPc] = useState(state.postcode || '');
   const [day, setDay] = useState(state.day || '');
   const [time, setTime] = useState(state.time || '');
   const pcOk = /^[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}$/i.test(pc.trim());
+  // Real start times (192): once there's a postcode and a day, which times a cleaner can actually do.
+  const [avail, setAvail] = useState(null);   // { time: status } or null while unknown
+  useEffect(() => {
+    if (!getTimes || !pcOk || !day) { setAvail(null); return undefined; }
+    let off = false;
+    getTimes(day, pc.trim()).then((r) => { if (!off) setAvail(r && r.checked ? Object.fromEntries(r.times.map((x) => [x.time, x.status])) : null); }).catch(() => { if (!off) setAvail(null); });
+    return () => { off = true; };
+  }, [day, pcOk && pc.trim().toUpperCase()]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (avail && time && avail[time] === 'unavailable') setTime(''); }, [avail]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const full = avail && TIMES.every((t) => avail[t] === 'unavailable');
   const ready = pcOk && day && time;
   const send = () => {
     const patch = {};
@@ -130,7 +140,17 @@ function WhenWhere({ state, missing, onSet, busy }) {
         </label>
       </div>
       <span className="lbl">Start time</span>
-      <div className="chips">{TIMES.map((t) => <button key={t} type="button" className="chip" aria-pressed={time === t ? 'true' : 'false'} onClick={() => setTime(t)}>{t}</button>)}</div>
+      <div className="chips">{TIMES.map((t) => {
+        const st = avail && avail[t];
+        return (
+          <button key={t} type="button" className={`chip${st === 'requires_confirmation' ? ' chip--maybe' : ''}`} aria-pressed={time === t ? 'true' : 'false'}
+            disabled={st === 'unavailable'} onClick={() => setTime(t)}>
+            {t}{st === 'unavailable' ? <small> full</small> : st === 'requires_confirmation' ? <small> to confirm</small> : null}
+          </button>
+        );
+      })}</div>
+      {full && <p className="qcard__why">That day is fully booked. Try another day, or tap “Talk to a person” and we’ll see what we can do.</p>}
+      {avail && !full && Object.values(avail).some((x) => x === 'requires_confirmation') && <p className="qcard__why">“To confirm”: we’ll confirm the time with you after booking.</p>}
       <button type="button" className="btn" disabled={busy || !ready} onClick={send}>
         {ready ? 'Continue' : missing.includes('postcode') && !pcOk ? 'Add your postcode' : !day ? 'Pick a day' : 'Pick a time'}
       </button>
@@ -138,21 +158,92 @@ function WhenWhere({ state, missing, onSet, busy }) {
   );
 }
 
-function QuoteCard({ quote, draft, onSet, onBook, onForm, busy }) {
+/** "Is yours like one of these?" Real photos for what they described (Pexels, credited), and the item it matches. */
+function LookCard({ look, state, onSet, onFile, busy, onDone }) {
+  const file = useRef(null);
+  const have = look.item && (state?.addons || {})[look.item.key] > 0;
+  return (
+    <div className="look" role="group" aria-label="Examples">
+      <div className="look__row">
+        {look.photos.map((p, i) => (
+          <a key={i} className="look__img" href={p.link} target="_blank" rel="noopener noreferrer"><img src={p.src} alt={p.alt} loading="lazy" /></a>
+        ))}
+      </div>
+      <p className="look__credit">{look.credit}: {look.photos.map((p, i) => <span key={i}>{i ? ', ' : ''}<a href={p.link} target="_blank" rel="noopener noreferrer">{p.by}</a></span>)}</p>
+      {look.item && <p className="look__item">{look.item.label}: <b>{money(look.item.price)}</b></p>}
+      {look.note && <p className="look__item">{look.note}.</p>}
+      <input ref={file} type="file" accept="image/*" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; onDone(); }} />
+      <div className="chips">
+        {look.item && <button type="button" className="chip chip--go" disabled={busy}
+          onClick={() => { if (!have) onSet({ addons: { [look.item.key]: 1 } }, 'Yes, like this'); onDone(); }}>Yes, like this</button>}
+        <button type="button" className="chip" disabled={busy} onClick={() => file.current?.click()}>{look.item ? 'Not quite: send a photo' : 'Send a photo'}</button>
+      </div>
+    </div>
+  );
+}
+
+const SIZE_ORDER = ['house_share', 'studio', 'one_bed', 'two_bed', 'three_bed', 'four_bed', 'five_bed', 'six_bed'];
+const tileOf = (key) => ADDONS.find((t) => t.options.some((o) => o.key === key));
+const countable = (key) => /^(pick|room|bedroom)_/.test(key) || tileOf(key)?.pick === 'count';
+
+/** − / + on the card: the price updates as they tap (owner, 27 Dec 2026: an interactive chat). */
+function Step({ label, value, onDown, onUp, busy, min = 0, max = 10 }) {
+  return (
+    <span className="stp stp--sm" role="group" aria-label={label}>
+      <button type="button" aria-label={`Fewer: ${label}`} disabled={busy || value <= min} onClick={onDown}>−</button>
+      <span aria-live="polite">{value}</span>
+      <button type="button" aria-label={`More: ${label}`} disabled={busy || value >= max} onClick={onUp}>+</button>
+    </span>
+  );
+}
+
+function QuoteCard({ quote, draft, onSet, onBook, onForm, getTimes, busy }) {
   const need = (draft?.missing || []).filter((f) => ['postcode', 'day', 'time'].includes(f));
+  const st = draft?.state || {};
+  const whole = ['regular', 'deep', 'end_of_tenancy'].includes(st.service);
+  const si = SIZE_ORDER.indexOf(st.size);
+  const setQty = (key, n, name) => onSet({ addons: { [key]: Math.max(0, n) } }, n > 0 ? `${name}: ${n}` : `No ${name.toLowerCase()}`);
   return (
     <div className="qcard">
       <p className="qcard__h">How your price is worked out</p>
-      {quote.lines.map((l, i) => (
-        <div key={i} className="qcard__row">
-          <div className="qcard__l"><span>{l.label}</span><span>{l.amount < 0 ? `−${money(-l.amount)}` : money(l.amount)}</span></div>
-          {l.why && <p className="qcard__why">{l.why}</p>}
+      {whole && si >= 0 && (
+        <div className="qcard__edit">
+          <span>Bedrooms <Step label="bedrooms" value={Math.max(si - 1, 0)} min={0} max={6} busy={busy}
+            onDown={() => onSet({ size: SIZE_ORDER[si - 1] }, SIZE_ORDER[si - 1] === 'studio' ? 'Studio' : `${si - 2} bedroom${si - 2 === 1 ? '' : 's'}`)}
+            onUp={() => onSet({ size: SIZE_ORDER[si + 1] }, `${si} bedroom${si === 1 ? '' : 's'}`)} /></span>
+          <span>Bathrooms <Step label="bathrooms" value={st.baths || 1} min={1} max={5} busy={busy}
+            onDown={() => onSet({ baths: (st.baths || 1) - 1 }, `${(st.baths || 1) - 1} bathroom${(st.baths || 1) - 1 === 1 ? '' : 's'}`)}
+            onUp={() => onSet({ baths: (st.baths || 1) + 1 }, `${(st.baths || 1) + 1} bathrooms`)} /></span>
         </div>
-      ))}
+      )}
+      {quote.lines.map((l, i) => {
+        const item = l.key && !['base', 'bathrooms'].includes(l.key) && tileOf(l.key);
+        return (
+          <div key={i} className="qcard__row">
+            <div className="qcard__l"><span>{l.label}</span><span>{l.amount < 0 ? `−${money(-l.amount)}` : money(l.amount)}</span></div>
+            {l.why && <p className="qcard__why">{l.why}</p>}
+            {item && (countable(l.key)
+              ? <Step label={l.label} value={l.qty || 1} busy={busy} onDown={() => setQty(l.key, (l.qty || 1) - 1, l.label.replace(/ × \d+$/, ''))} onUp={() => setQty(l.key, (l.qty || 1) + 1, l.label.replace(/ × \d+$/, ''))} />
+              : <button type="button" className="link link--sm" disabled={busy} onClick={() => setQty(l.key, 0, l.label)}>Remove</button>)}
+          </div>
+        );
+      })}
+      {quote.suggest && quote.suggest.length > 0 && (
+        <div className="qcard__add">
+          <span className="lbl">Popular extras</span>
+          <div className="chips">
+            {quote.suggest.map((x) => (
+              <button key={x.key} type="button" className="chip" disabled={busy} onClick={() => onSet({ addons: { [x.key]: 1 } }, `Add ${x.label.toLowerCase()}`)}>
+                + {x.label} <small>{money(x.price)}{x.per ? ` ${x.per}` : ''}</small>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="qcard__t"><span>Total</span><span>{money(quote.total)}</span></div>
       <p className="qcard__n">{quote.time_note} You pay on the next page, the same secure checkout as always.</p>
       {need.length > 0 && draft
-        ? <WhenWhere state={draft.state} missing={need} onSet={onSet} busy={busy} />
+        ? <WhenWhere state={draft.state} missing={need} onSet={onSet} getTimes={getTimes} busy={busy} />
         : <button type="button" className="btn" disabled={busy} onClick={onBook}>Book and pay</button>}
       <button type="button" className="link" onClick={onForm}>Change something on the form</button>
     </div>
@@ -221,6 +312,7 @@ export default function Chat({ onClose, onForm, start }) {
   const [draft, setDraft] = useState(null);
   const [msgs, setMsgs] = useState([]);                // { who: 'me' | 'us', text }
   const [quote, setQuote] = useState(null);
+  const [look, setLook] = useState(null);             // real-life examples for something they described
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -285,7 +377,7 @@ export default function Chat({ onClose, onForm, start }) {
     me(t);
     run(async () => {
       const r = await api.chat('say', { ...conv, text: t });
-      setDraft(r.draft); us(r.reply);
+      setDraft(r.draft); us(r.reply); setLook(r.look || null);
       if (r.offer === 'handover') { setQuote(null); setHuman(true); return; }
       showQuote(r);
     });
@@ -294,7 +386,7 @@ export default function Chat({ onClose, onForm, start }) {
     me(label);
     run(async () => {
       const r = await api.chat('set', { ...conv, patch });
-      setDraft(r.draft); us(r.reply);
+      setDraft(r.draft); us(r.reply); setLook(null);
       showQuote(r);
     });
   };
@@ -376,7 +468,9 @@ export default function Chat({ onClose, onForm, start }) {
             )}
           </div>
         ))}
-        {quote && !done && <QuoteCard quote={quote} draft={draft} onSet={tap} onBook={book} onForm={toForm} busy={busy} />}
+        {look && !done && <LookCard look={look} state={draft?.state} onSet={tap} onFile={sendFile} onDone={() => setLook(null)} busy={busy} />}
+        {quote && !done && <QuoteCard quote={quote} draft={draft} onSet={tap} onBook={book} onForm={toForm} busy={busy}
+          getTimes={(day, postcode) => api.chat('times', { ...convRef.current, day, postcode })} />}
         {human && !done && <Handover onSend={handover} onClose={() => setHuman(false)} busy={busy} />}
         {busy && <div className="turn turn--us turn--typing" aria-label="Cleaniqo is typing"><span /><span /><span /></div>}
         {error && <div className="msg msg--amber" role="status">{error}</div>}
