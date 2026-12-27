@@ -112,7 +112,7 @@ export const ETA_ONE_CLEANER = {
     bed3:   [6,   7.5],
     bed4:   [7.5, 9],
     bed5:   [9,   11],
-    bed6:   [9,   11],
+    bed6:   [11,  12.5],   // a 6-bed is one bedroom's time (90 min) more than a 5-bed (owner, 27 Dec 2026)
   },
   // End of Tenancy = Deep + 1.5 h (oven and fridge included).
   end_of_tenancy: {
@@ -123,7 +123,7 @@ export const ETA_ONE_CLEANER = {
     bed3:   [7.5, 9],
     bed4:   [9, 10.5],
     bed5:   [10.5, 12.5],
-    bed6:   [10.5, 12.5],
+    bed6:   [12.5, 14],
   },
 };
 
@@ -153,11 +153,21 @@ export const ETA_TWO_CLEANERS = {
 };
 
 // Extra bathroom time (1 cleaner, hours) — cumulative per count of extras.
+// Each extra bathroom takes a room's time (owner, 27 Dec 2026, from the time table's own arithmetic): regular up to
+// 40 min, deep and end of tenancy up to 80 min. The top of each range is what the booking is scheduled for.
 export const EXTRA_BATH_TIME = {
-  regular:        { 0: [0,0], 1: [0.45, 1],   2: [1.5, 1.75], 3: [2, 2.5],    4: [2.5, 3] },
-  deep:           { 0: [0,0], 1: [1,    1.25],2: [2,   2.25], 3: [2.75, 3.25],4: [3.5, 4] },
-  end_of_tenancy: { 0: [0,0], 1: [1,    1.25],2: [2,   2.25], 3: [2.75, 3.25],4: [3.5, 4] },
+  regular:        { 0: [0,0], 1: [0.5, 40/60], 2: [1, 80/60],  3: [1.5, 2], 4: [2, 160/60] },
+  deep:           { 0: [0,0], 1: [1,   80/60], 2: [2, 160/60], 3: [3,   4], 4: [4, 320/60] },
+  end_of_tenancy: { 0: [0,0], 1: [1,   80/60], 2: [2, 160/60], 3: [3,   4], 4: [4, 320/60] },
 };
+
+// Large homes (owner, 27 Dec 2026): more than 7 hours of work for one cleaner is shared, so nobody works more than
+// 7 hours, up to 4 cleaners. Same rule as the database (crew_for_minutes, app_config team_of_two_over_minutes).
+export const CREW_MAX_MINUTES = 420;
+const CREW_MAX = 4;
+export function crewFor(minutes) {
+  return Math.min(Math.max(Math.ceil((Number(minutes) || 0) / CREW_MAX_MINUTES), 1), CREW_MAX);
+}
 
 // ── Add-ons ─────────────────────────────────────────────────────────────────
 // Same keys, prices and minutes as the dashboard's service_extras (migration 025).
@@ -210,7 +220,29 @@ export const ADDONS = [
     ] },
   { id: 'eco', label: 'Eco products', services: ALL,
     options: [{ key: 'eco', label: 'Eco products', price: 15, minutes: 0 }] },
+  // Large homes (owner, 27 Dec 2026). Asked with the home's size, not shown among the add-ons (`room: true`).
+  // A room's time from the time table (regular ~40 min, deep ~80 min) at the service's own hourly rate; end of tenancy
+  // deep + 20%. Same keys, prices and minutes as the database's service_extras (186).
+  { id: 'rooms_regular', label: 'Other rooms', services: ['regular'], pick: 'count', room: 'other',
+    options: [{ key: 'room_regular', label: 'Rooms', price: 20, minutes: 40 }] },
+  { id: 'rooms_deep', label: 'Other rooms', services: ['deep'], pick: 'count', room: 'other',
+    options: [{ key: 'room_deep', label: 'Rooms', price: 45, minutes: 80 }] },
+  { id: 'rooms_eot', label: 'Other rooms', services: ['end_of_tenancy'], pick: 'count', room: 'other',
+    options: [{ key: 'room_eot', label: 'Rooms', price: 54, minutes: 80 }] },
+  // Bedrooms over six: only with a 6-bed (computeQuote drops them otherwise).
+  { id: 'bedrooms_regular', label: 'Bedrooms over six', services: ['regular'], pick: 'count', room: 'bedroom',
+    options: [{ key: 'bedroom_regular', label: 'Bedrooms', price: 25, minutes: 45 }] },
+  { id: 'bedrooms_deep', label: 'Bedrooms over six', services: ['deep'], pick: 'count', room: 'bedroom',
+    options: [{ key: 'bedroom_deep', label: 'Bedrooms', price: 50, minutes: 90 }] },
+  { id: 'bedrooms_eot', label: 'Bedrooms over six', services: ['end_of_tenancy'], pick: 'count', room: 'bedroom',
+    options: [{ key: 'bedroom_eot', label: 'Bedrooms', price: 60, minutes: 90 }] },
 ];
+
+// The room counts for a service: { other: tile, bedroom: tile } (no tiles for specialist).
+export function roomTilesFor(service) {
+  const tiles = ADDONS.filter((a) => a.room && a.services.includes(service));
+  return { other: tiles.find((t) => t.room === 'other') || null, bedroom: tiles.find((t) => t.room === 'bedroom') || null };
+}
 
 // Shown under the add-ons on End of Tenancy, so nobody pays twice.
 export const INCLUDED_NOTE = {
@@ -283,7 +315,11 @@ export function computeQuote(state) {
   const base = lookup(BASE_PRICES, service, size, 0);
   const baths = Math.min(Math.max(Number(extraBathrooms) || 0, 0), 4);
   const bathSurcharge = lookup(EXTRA_BATH_SURCHARGE, service, baths, 0);
-  const add = priceAddons(service, addons);
+  // Bedrooms over six only count on a 6-bed.
+  const bedTile = roomTilesFor(service).bedroom;
+  const chosen = bedTile && propertyType !== 'six_bed'
+    ? Object.fromEntries(Object.entries(addons).filter(([k]) => !bedTile.options.some((o) => o.key === k))) : addons;
+  const add = priceAddons(service, chosen);
 
   const subtotal = base + bathSurcharge + add.total;
   const total = +subtotal.toFixed(2);
@@ -300,6 +336,10 @@ export function computeQuote(state) {
     ? addRange(baseEtaTwo, [(bathEta[0] + addHours) / 2, (bathEta[1] + addHours) / 2])
     : null;
 
+  // How many cleaners, and roughly how long each works (large homes, 27 Dec 2026).
+  const crew = etaOne ? crewFor(Math.round(etaOne[1] * 60)) : 1;
+  const etaCrew = etaOne ? [etaOne[0] / crew, etaOne[1] / crew] : null;
+
   return {
     base,
     bathSurcharge,
@@ -309,6 +349,8 @@ export function computeQuote(state) {
     total,
     etaOne,
     etaTwo,
+    crew,
+    etaCrew,
   };
 }
 

@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { PROPERTY_TYPES, computeQuote, addonsFor, INCLUDED_NOTE, money, formatEta, validateUkPhone, validateUkPostcode } from './pricing.js';
+import { PROPERTY_TYPES, computeQuote, addonsFor, roomTilesFor, INCLUDED_NOTE, money, formatEta, validateUkPhone, validateUkPostcode } from './pricing.js';
 import { track } from './track';
 import { api, WHATSAPP_URL } from './api.js';
 
@@ -82,7 +82,7 @@ const MAX_PHOTOS = 6;
 const SAVED = 'cleaniqo:booking';
 
 const INITIAL = {
-  path: '', i: 0, service: '', size: '', baths: 0, on: {}, addons: {}, day: '', time: '', postcode: '', address: '', borough: '',
+  path: '', i: 0, service: '', size: '', baths: 0, rooms: 0, beds: 6, on: {}, addons: {}, day: '', time: '', postcode: '', address: '', borough: '',
   access: '', accessNote: '', pref: '', pets: {}, firstName: '', lastName: '', name: '', phone: '', email: '', terms: false,
   leadId: null, token: null, photosSent: 0, ph: null, link: null, linkExpired: false, addrSet: false, disc: null, extraCosts: [], agreed: null,
 };
@@ -254,11 +254,16 @@ export default function App() {
       if (off) return;
       const p = r.prefill || {};
       const service = p.service;
-      const addons = p.addons && typeof p.addons === 'object' ? p.addons : {};
+      const all = p.addons && typeof p.addons === 'object' ? p.addons : {};
+      // Other rooms and bedrooms over six (large homes, 27 Dec 2026) are counts of their own, not add-on tiles.
+      const rt = roomTilesFor(service);
+      const roomKey = rt.other?.options[0].key; const bedKey = rt.bedroom?.options[0].key;
+      const addons = Object.fromEntries(Object.entries(all).filter(([k]) => k !== roomKey && k !== bedKey));
       const on = {};
-      addonsFor(service).forEach((t) => { if (t.options.some((o) => addons[o.key] > 0)) on[t.id] = true; });
+      addonsFor(service).forEach((t) => { if (!t.room && t.options.some((o) => addons[o.key] > 0)) on[t.id] = true; });
       setS((x) => ({
         ...x, path: service === 'specialist' ? 'spec' : 'home', service: service === 'specialist' ? '' : service, size: p.size || '', baths: Number(p.baths) || 1,
+        rooms: Math.max(0, Number(all[roomKey]) || 0), beds: 6 + Math.max(0, Number(all[bedKey]) || 0),
         on, addons, day: r.expired ? '' : (p.day || ''), time: r.expired ? '' : (p.time || ''), postcode: p.postcode || '', address: p.address || '',
         access: p.access || 'home', accessNote: p.accessNote || '', pref: p.pref || 'any', pets: p.pets && typeof p.pets === 'object' ? p.pets : {},
         firstName: r.customer?.firstName || '', lastName: r.customer?.lastName || '', phone: r.customer?.phone || '', email: r.customer?.email || '',
@@ -284,10 +289,18 @@ export default function App() {
 
   const booking = s.path === 'home' || s.path === 'spec';
   const service = s.path === 'spec' ? 'specialist' : s.service;
-  const tiles = useMemo(() => (service ? addonsFor(service) : []), [service]);
+  const tiles = useMemo(() => (service ? addonsFor(service).filter((t) => !t.room) : []), [service]);
   const onTiles = tiles.filter((t) => s.on[t.id]);
   const needsQty = onTiles.some((t) => t.pick);
-  const quote = useMemo(() => computeQuote({ service, propertyType: s.size, extraBathrooms: Math.min(Math.max(s.baths - 1, 0), 4), addons: s.addons }), [service, s.size, s.baths, s.addons]);
+  // Other rooms, and bedrooms over six on a 6-bed, priced as this service's room items (large homes, 27 Dec 2026).
+  const allAddons = useMemo(() => {
+    const rt = roomTilesFor(service);
+    const a = { ...s.addons };
+    if (rt.other && s.rooms > 0) a[rt.other.options[0].key] = s.rooms;
+    if (rt.bedroom && s.size === 'six_bed' && s.beds > 6) a[rt.bedroom.options[0].key] = s.beds - 6;
+    return a;
+  }, [service, s.addons, s.rooms, s.beds, s.size]);
+  const quote = useMemo(() => computeQuote({ service, propertyType: s.size, extraBathrooms: Math.min(Math.max(s.baths - 1, 0), 4), addons: allAddons }), [service, s.size, s.baths, allAddons]);
 
   // The provisional photo price (060): the same percentage the server applies, on the price-list price before add-ons.
   const photoExtra = s.ph && s.ph.pct > 0 && service !== 'specialist' ? Math.round((quote.base + quote.bathSurcharge) * s.ph.pct) / 100 : 0;
@@ -306,19 +319,21 @@ export default function App() {
   const surchTotal = agreed ? 0 : surch.total;
   const total = agreed ? agreed.total : Math.round((quote.total - discAmount + photoExtra + extraCostTotal + surchTotal) * 100) / 100;
 
-  // Over about 4 hours for one cleaner, we may send a team (owner, 26 Oct 2026: "for specific jobs we may send a team").
-  const bigJob = !!quote.etaOne && quote.etaOne[1] > 4;
-  const eta = agreed && agreed.minutes ? formatEta([agreed.minutes / 60, agreed.minutes / 60]) : formatEta(quote.etaOne);
+  // Large homes (owner, 27 Dec 2026): more than 7 hours of work is shared so nobody works over 7 hours, up to 4 cleaners.
+  const crew = agreed ? 1 : (quote.crew || 1);
+  const bigJob = crew > 1;
+  const eta = agreed && agreed.minutes ? formatEta([agreed.minutes / 60, agreed.minutes / 60]) : formatEta(bigJob ? quote.etaCrew : quote.etaOne);
+  const teamText = `This is a bigger job, so we’ll send a team of ${crew} cleaners to finish it in a day. The price is for the whole job, not per cleaner.`;
 
   const screens = useMemo(() => {
     if (done) return ['done'];
     if (s.link) return ['linkpage'];   // a booking link from our team: everything on one page (owner, 26 Oct 2026)
     const end = ['day', 'time', 'postcode', 'access', ...(s.access && s.access !== 'home' ? ['note'] : []), 'pref', 'pets', 'photos', ...(s.ph && s.ph.priced ? ['photoresult'] : []), 'details', 'review'];
-    if (s.path === 'home') return ['start', 'kind', 'size', 'baths', 'extras', ...(needsQty ? ['qty'] : []), ...end];
+    if (s.path === 'home') return ['start', 'kind', 'size', ...(s.size === 'six_bed' ? ['beds'] : []), 'baths', 'rooms', 'extras', ...(needsQty ? ['qty'] : []), ...end];
     if (s.path === 'spec') return ['start', 'spec', ...(needsQty ? ['qty'] : []), ...end];
     if (s.path === 'regular' || s.path === 'turnover') return ['start', 'callback'];
     return ['start'];
-  }, [done, s.path, s.access, needsQty, s.ph, s.link]);
+  }, [done, s.path, s.access, needsQty, s.ph, s.link, s.size]);
   const cur = linkLoading ? 'loading' : screens[Math.min(s.i, screens.length - 1)];
 
   useEffect(() => {
@@ -500,7 +515,7 @@ export default function App() {
           <span>Shown here before you pay, never added later.</span></span>
       )}
       <span className="sum__total">Total</span><span className="v sum__total">{money(total)}</span>
-      {eta && <span className="sum__eta">About {eta}{bigJob ? ' for one cleaner' : ''}</span>}
+      {eta && <span className="sum__eta">{bigJob ? `A team of ${crew}, about ${eta}` : `About ${eta}`}</span>}
     </div>
   );
   const termsBox = (
@@ -640,6 +655,24 @@ export default function App() {
       body = (
         <div className="gflex" style={{ '--cols': 5, '--pcols': 5 }} role="group" aria-label={q}>
           {[1, 2, 3, 4, 5].map((n) => <Tile key={n} label={n === 5 ? '5+' : String(n)} sub={n === 1 ? 'Included' : ''} on={s.baths === n} onClick={() => go({ baths: n })} />)}
+        </div>
+      );
+      break;
+    case 'beds':
+      q = 'How many bedrooms in total?'; sub = 'Six are in the price. Each one more is added.';
+      body = (
+        <div className="gflex" style={{ '--cols': 4, '--pcols': 4 }} role="group" aria-label={q}>
+          {[6, 7, 8, 9, 10, 11, 12].map((n) => <Tile key={n} label={n === 12 ? '12+' : String(n)} sub={n === 6 ? 'Included' : ''} on={s.beds === n} onClick={() => go({ beds: n })} />)}
+        </div>
+      );
+      break;
+    case 'rooms':
+      q = 'Any other rooms?';
+      sub = 'A study, dining room, extra reception, playroom, utility, conservatory, or loft or basement room. Not the kitchen, bathrooms or bedrooms.';
+      body = (
+        <div className="gflex" style={{ '--cols': 4, '--pcols': 4 }} role="group" aria-label={q}>
+          {[0, 1, 2, 3, 4, 5, 6, 7].map((n) => <Tile key={n} label={n === 0 ? 'None' : n === 7 ? '7+' : String(n)} on={s.rooms === n && (n > 0 || s.roomsSeen)}
+            onClick={() => go({ rooms: n, roomsSeen: true })} />)}
         </div>
       );
       break;
@@ -850,7 +883,7 @@ export default function App() {
         <>
           <h2 className="sum__h">Your price</h2>
           {sumBox}
-          {bigJob && <div className="msg msg--info">As this is a bigger job, we may send a team of cleaners to finish it sooner. Not to worry though, the price will stay the same!</div>}
+          {bigJob && <div className="msg msg--info">{teamText}</div>}
           <dl className="sum sum--info">
             {rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
           </dl>
@@ -901,7 +934,7 @@ export default function App() {
               <b className="lrow__amt">{money(total)}</b>
             </div>
             <button type="button" className="lmore" aria-expanded={linesOpen} onClick={() => setLinesOpen((o) => !o)}>{linesOpen ? 'Hide the price breakdown' : 'See the price breakdown'}</button>
-            {linesOpen && <>{sumBox}{bigJob && <p className="lrow__sub lrow__team">As this is a bigger job, we may send a team of cleaners to finish it sooner. Not to worry though, the price will stay the same!</p>}</>}
+            {linesOpen && <>{sumBox}{bigJob && <p className="lrow__sub lrow__team">{teamText}</p>}</>}
 
             {whenOk && !s.linkExpired ? (
               <div className="lrow"><span className="lrow__k">When</span><span className="lrow__main">{dayName(s.day, { weekday: 'short', day: 'numeric', month: 'short' })}, {niceTime(s.time)}</span>
