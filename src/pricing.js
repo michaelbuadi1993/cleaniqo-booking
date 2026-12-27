@@ -80,11 +80,11 @@ export const BASE_PRICES = {
   // It includes the inside oven, fridge/freezer and stairs, which are add-ons on Deep.
   end_of_tenancy: {
     share: 120,
-    studio:156,
-    bed1:  192,
+    studio:155,
+    bed1:  190,
     bed2:  240,
     bed3:  300,
-    bed4:  408,
+    bed4:  410,
     bed5:  480,
     bed6:  780,
   },
@@ -95,7 +95,7 @@ export const BASE_PRICES = {
 export const EXTRA_BATH_SURCHARGE = {
   regular:        { 0: 0, 1: 15, 2: 30, 3: 40, 4: 50 },
   deep:           { 0: 0, 1: 35, 2: 70, 3: 100, 4: 130 },   // £35 each from 27 Dec 2026 (owner; 188)
-  end_of_tenancy: { 0: 0, 1: 42, 2: 84, 3: 120, 4: 156 },  // deep + 20% from 27 Dec 2026 (owner; 188a)
+  end_of_tenancy: { 0: 0, 1: 40, 2: 85, 3: 120, 4: 155 },  // deep + 20%, rounded to £5 (owner, 27 Dec 2026; 188a/188b)
 };
 
 // Estimated time of completion (in hours) for a SINGLE cleaner.
@@ -254,14 +254,14 @@ export const ADDONS = [
     ] },
   { id: 'rooms_eot', label: 'Other rooms', services: ['end_of_tenancy'], pick: 'count', room: 'other',
     options: [
-      { key: 'room_study_eot', type: 'study', label: 'Study or home office', price: 42, minutes: 60 },
-      { key: 'room_dining_eot', type: 'dining', label: 'Dining room', price: 54, minutes: 80 },
-      { key: 'room_reception_eot', type: 'reception', label: 'Extra living or reception room', price: 66, minutes: 100 },
-      { key: 'room_playroom_eot', type: 'playroom', label: 'Playroom or games room', price: 66, minutes: 100 },
-      { key: 'room_utility_eot', type: 'utility', label: 'Utility room', price: 42, minutes: 60 },
-      { key: 'room_conservatory_eot', type: 'conservatory', label: 'Conservatory or sunroom', price: 66, minutes: 100 },
-      { key: 'room_loft_eot', type: 'loft', label: 'Loft or basement room', price: 54, minutes: 80 },
-      { key: 'room_eot', type: 'other', label: 'Something else', price: 54, minutes: 80 },
+      { key: 'room_study_eot', type: 'study', label: 'Study or home office', price: 40, minutes: 60 },
+      { key: 'room_dining_eot', type: 'dining', label: 'Dining room', price: 55, minutes: 80 },
+      { key: 'room_reception_eot', type: 'reception', label: 'Extra living or reception room', price: 65, minutes: 100 },
+      { key: 'room_playroom_eot', type: 'playroom', label: 'Playroom or games room', price: 65, minutes: 100 },
+      { key: 'room_utility_eot', type: 'utility', label: 'Utility room', price: 40, minutes: 60 },
+      { key: 'room_conservatory_eot', type: 'conservatory', label: 'Conservatory or sunroom', price: 65, minutes: 100 },
+      { key: 'room_loft_eot', type: 'loft', label: 'Loft or basement room', price: 55, minutes: 80 },
+      { key: 'room_eot', type: 'other', label: 'Something else', price: 55, minutes: 80 },
     ] },
   // Choose rooms (owner, 27 Dec 2026): just the rooms wanted, regular or deep for each. Per-room prices split from
   // each price list's own time table. Same keys as the database (187). Shown on its own page. The whole-home cap and the
