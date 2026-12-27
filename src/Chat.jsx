@@ -158,8 +158,8 @@ function WhenWhere({ state, missing, onSet, getTimes, busy }) {
   );
 }
 
-/** "Is yours like one of these?" Real photos for what they described (Pexels, credited), and the item it matches. */
-function LookCard({ look, state, onSet, onFile, busy, onDone }) {
+/** "Is yours like one of these?" Real photos for what they described (Unsplash, credited as its rules ask), and the item it matches. */
+function LookCard({ look, state, onSet, onFile, busy, onDone, onChosen }) {
   const file = useRef(null);
   const have = look.item && (state?.addons || {})[look.item.key] > 0;
   return (
@@ -169,13 +169,15 @@ function LookCard({ look, state, onSet, onFile, busy, onDone }) {
           <a key={i} className="look__img" href={p.link} target="_blank" rel="noopener noreferrer"><img src={p.src} alt={p.alt} loading="lazy" /></a>
         ))}
       </div>
-      <p className="look__credit">{look.credit}: {look.photos.map((p, i) => <span key={i}>{i ? ', ' : ''}<a href={p.link} target="_blank" rel="noopener noreferrer">{p.by}</a></span>)}</p>
+      {look.source === 'unsplash'
+        ? <p className="look__credit">Photos by {look.photos.map((p, i) => <span key={i}>{i ? ', ' : ''}<a href={p.link} target="_blank" rel="noopener noreferrer">{p.by}</a></span>)} on <a href={look.source_link} target="_blank" rel="noopener noreferrer">Unsplash</a></p>
+        : <p className="look__credit">{look.credit}: {look.photos.map((p, i) => <span key={i}>{i ? ', ' : ''}<a href={p.link} target="_blank" rel="noopener noreferrer">{p.by}</a></span>)}</p>}
       {look.item && <p className="look__item">{look.item.label}: <b>{money(look.item.price)}</b></p>}
       {look.note && <p className="look__item">{look.note}.</p>}
       <input ref={file} type="file" accept="image/*" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; onDone(); }} />
       <div className="chips">
         {look.item && <button type="button" className="chip chip--go" disabled={busy}
-          onClick={() => { if (!have) onSet({ addons: { [look.item.key]: 1 } }, 'Yes, like this'); onDone(); }}>Yes, like this</button>}
+          onClick={() => { if (!have) onSet({ addons: { [look.item.key]: 1 } }, 'Yes, like this'); if (look.photos[0]?.chosen) onChosen?.(look.photos[0].chosen); onDone(); }}>Yes, like this</button>}
         <button type="button" className="chip" disabled={busy} onClick={() => file.current?.click()}>{look.item ? 'Not quite: send a photo' : 'Send a photo'}</button>
       </div>
     </div>
@@ -468,7 +470,8 @@ export default function Chat({ onClose, onForm, start }) {
             )}
           </div>
         ))}
-        {look && !done && <LookCard look={look} state={draft?.state} onSet={tap} onFile={sendFile} onDone={() => setLook(null)} busy={busy} />}
+        {look && !done && <LookCard look={look} state={draft?.state} onSet={tap} onFile={sendFile} onDone={() => setLook(null)} busy={busy}
+          onChosen={(url) => api.chat('look-chosen', { ...convRef.current, url }).catch(() => {})} />}
         {quote && !done && <QuoteCard quote={quote} draft={draft} onSet={tap} onBook={book} onForm={toForm} busy={busy}
           getTimes={(day, postcode) => api.chat('times', { ...convRef.current, day, postcode })} />}
         {human && !done && <Handover onSend={handover} onClose={() => setHuman(false)} busy={busy} />}
