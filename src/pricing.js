@@ -26,6 +26,13 @@ export const SERVICES = [
     desc: 'Deposit-back standard, agent approved',
   },
   {
+    key: 'rooms',
+    label: 'Choose rooms',
+    short: 'Choose rooms',
+    fromPrice: 60,
+    desc: 'Just the rooms you choose, regular or deep for each',
+  },
+  {
     key: 'specialist',
     label: 'Specialist Clean',
     short: 'Specialist Clean',
@@ -256,6 +263,35 @@ export const ADDONS = [
       { key: 'room_loft_eot', type: 'loft', label: 'Loft or basement room', price: 54, minutes: 80 },
       { key: 'room_eot', type: 'other', label: 'Something else', price: 54, minutes: 80 },
     ] },
+  // Choose rooms (owner, 27 Dec 2026): just the rooms wanted, regular or deep for each. Per-room prices split from
+  // each price list's own time table; £60 minimum per visit. Same keys as the database (187). Shown on its own page.
+  { id: 'rooms_visit', label: 'Rooms', services: ['rooms'], pick: 'count', minCharge: 60, chooser: true, plainLabels: true,
+    options: [
+      { key: 'pick_kitchen_regular', type: 'kitchen', level: 'regular', name: 'Kitchen', label: 'Kitchen — regular', price: 25, minutes: 45 },
+      { key: 'pick_kitchen_deep', type: 'kitchen', level: 'deep', name: 'Kitchen', label: 'Kitchen — deep', price: 50, minutes: 90 },
+      { key: 'pick_bathroom_regular', type: 'bathroom', level: 'regular', name: 'Bathroom', label: 'Bathroom — regular', price: 20, minutes: 40 },
+      { key: 'pick_bathroom_deep', type: 'bathroom', level: 'deep', name: 'Bathroom', label: 'Bathroom — deep', price: 45, minutes: 80 },
+      { key: 'pick_living_regular', type: 'living', level: 'regular', name: 'Living room', label: 'Living room — regular', price: 20, minutes: 35 },
+      { key: 'pick_living_deep', type: 'living', level: 'deep', name: 'Living room', label: 'Living room — deep', price: 40, minutes: 70 },
+      { key: 'pick_bedroom_regular', type: 'bedroom', level: 'regular', name: 'Bedroom', label: 'Bedroom — regular', price: 15, minutes: 30 },
+      { key: 'pick_bedroom_deep', type: 'bedroom', level: 'deep', name: 'Bedroom', label: 'Bedroom — deep', price: 35, minutes: 60 },
+      { key: 'pick_study_regular', type: 'study', level: 'regular', name: 'Study or home office', label: 'Study or home office — regular', price: 15, minutes: 30 },
+      { key: 'pick_study_deep', type: 'study', level: 'deep', name: 'Study or home office', label: 'Study or home office — deep', price: 35, minutes: 60 },
+      { key: 'pick_dining_regular', type: 'dining', level: 'regular', name: 'Dining room', label: 'Dining room — regular', price: 20, minutes: 40 },
+      { key: 'pick_dining_deep', type: 'dining', level: 'deep', name: 'Dining room', label: 'Dining room — deep', price: 45, minutes: 80 },
+      { key: 'pick_reception_regular', type: 'reception', level: 'regular', name: 'Extra living or reception room', label: 'Extra living or reception room — regular', price: 25, minutes: 50 },
+      { key: 'pick_reception_deep', type: 'reception', level: 'deep', name: 'Extra living or reception room', label: 'Extra living or reception room — deep', price: 55, minutes: 100 },
+      { key: 'pick_playroom_regular', type: 'playroom', level: 'regular', name: 'Playroom or games room', label: 'Playroom or games room — regular', price: 25, minutes: 50 },
+      { key: 'pick_playroom_deep', type: 'playroom', level: 'deep', name: 'Playroom or games room', label: 'Playroom or games room — deep', price: 55, minutes: 100 },
+      { key: 'pick_utility_regular', type: 'utility', level: 'regular', name: 'Utility room', label: 'Utility room — regular', price: 15, minutes: 30 },
+      { key: 'pick_utility_deep', type: 'utility', level: 'deep', name: 'Utility room', label: 'Utility room — deep', price: 35, minutes: 60 },
+      { key: 'pick_conservatory_regular', type: 'conservatory', level: 'regular', name: 'Conservatory or sunroom', label: 'Conservatory or sunroom — regular', price: 25, minutes: 50 },
+      { key: 'pick_conservatory_deep', type: 'conservatory', level: 'deep', name: 'Conservatory or sunroom', label: 'Conservatory or sunroom — deep', price: 55, minutes: 100 },
+      { key: 'pick_loft_regular', type: 'loft', level: 'regular', name: 'Loft or basement room', label: 'Loft or basement room — regular', price: 20, minutes: 40 },
+      { key: 'pick_loft_deep', type: 'loft', level: 'deep', name: 'Loft or basement room', label: 'Loft or basement room — deep', price: 45, minutes: 80 },
+      { key: 'pick_other_regular', type: 'other', level: 'regular', name: 'Something else', label: 'Something else — regular', price: 20, minutes: 40 },
+      { key: 'pick_other_deep', type: 'other', level: 'deep', name: 'Something else', label: 'Something else — deep', price: 45, minutes: 80 },
+    ] },
   // Bedrooms over six: only with a 6-bed (computeQuote drops them otherwise).
   { id: 'bedrooms_regular', label: 'Bedrooms over six', services: ['regular'], pick: 'count', room: 'bedroom',
     options: [{ key: 'bedroom_regular', label: 'Bedrooms', price: 25, minutes: 45 }] },
@@ -295,12 +331,12 @@ export function priceAddons(service, selected = {}) {
       if (tile.pick === 'one' && picked > 0) continue;   // one option only
       const q = tile.pick === 'count' ? Math.min(qty, 20) : 1;
       picked += 1;
-      lines.push({ key: o.key, qty: q, label: tile.options.length === 1 ? `${tile.label}${q > 1 ? ` × ${q}` : ''}` : `${tile.label} — ${o.label}${q > 1 ? ` × ${q}` : ''}`, amount: o.price * q });
+      lines.push({ key: o.key, qty: q, label: tile.plainLabels ? `${o.label}${q > 1 ? ` × ${q}` : ''}` : tile.options.length === 1 ? `${tile.label}${q > 1 ? ` × ${q}` : ''}` : `${tile.label} — ${o.label}${q > 1 ? ` × ${q}` : ''}`, amount: o.price * q });
       tileTotal += o.price * q;
       minutes += o.minutes * q;
     }
     if (picked && tile.minCharge && tileTotal < tile.minCharge) {
-      lines.push({ key: `${tile.id}_minimum`, qty: 1, label: `${tile.label} — minimum charge`, amount: tile.minCharge - tileTotal });
+      lines.push({ key: `${tile.id}_minimum`, qty: 1, label: tile.plainLabels ? 'Minimum visit top-up' : `${tile.label} — minimum charge`, amount: tile.minCharge - tileTotal });
       tileTotal = tile.minCharge;
     }
     if (picked && tile.setupMinutes) minutes += tile.setupMinutes;
@@ -328,10 +364,13 @@ export function computeQuote(state) {
   };
   const { service, propertyType, extraBathrooms = 0, addons = {} } = state;
   // Specialist on its own: only the add-ons, plus 15 minutes to set up. No home size or bathrooms.
-  if (service === 'specialist') {
+  // Chosen rooms (owner, 27 Dec 2026) work the same way: only what is chosen, plus 15 minutes to set up.
+  if (service === 'specialist' || service === 'rooms') {
     const add = priceAddons(service, addons);
     const h = 0.25 + add.minutes / 60;
-    return { ...empty, extras: add.total, extrasLines: add.lines, subtotal: add.total, total: add.total, etaOne: add.lines.length ? [h, h] : null };
+    const crew = add.lines.length ? crewFor(Math.round(h * 60)) : 1;
+    return { ...empty, extras: add.total, extrasLines: add.lines, subtotal: add.total, total: add.total, etaOne: add.lines.length ? [h, h] : null,
+      crew, etaCrew: add.lines.length ? [h / crew, h / crew] : null };
   }
   if (!service || !propertyType) return empty;
 
