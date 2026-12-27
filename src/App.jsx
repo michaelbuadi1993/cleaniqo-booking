@@ -61,6 +61,12 @@ const ICONS = {
 const TILE_ICON = { oven: 'oven', fridge: 'fridge', upholstery: 'sofa', carpet: 'carpet', curtains: 'curtain', windows: 'window', outdoor: 'leaf', stairs: 'stairs', garage: 'garage', eco: 'eco' };
 const TILE_SHORT = { upholstery: 'Sofa & armchairs', carpet: 'Carpets', curtains: 'Curtains', windows: 'Outside windows', outdoor: 'Balcony or garden', garage: 'Garage', eco: 'Eco products', stairs: 'Stairs', oven: 'Oven', fridge: 'Fridge' };
 const SIZE_SHORT = { house_share: 'Room in a share', studio: 'Studio', one_bed: '1 bed', two_bed: '2 beds', three_bed: '3 beds', four_bed: '4 beds', five_bed: '5 beds', six_bed: '6 beds' };
+// Other rooms, named so people know what counts (owner, 27 Dec 2026). Each is priced as one room; the names go to the cleaner.
+const ROOM_TYPES = [
+  ['study', 'Study or home office'], ['dining', 'Dining room'], ['reception', 'Extra living or reception room'],
+  ['playroom', 'Playroom or games room'], ['utility', 'Utility room'], ['conservatory', 'Conservatory or sunroom'],
+  ['loft', 'Loft or basement room'], ['other', 'Something else'],
+];
 const KIND_NAME = { regular: 'Regular clean', deep: 'Deep clean', end_of_tenancy: 'End of tenancy clean', specialist: 'Specialist clean' };
 const ACCESS = { home: 'I’ll be in', keysafe: 'Key safe', concierge: 'Concierge or neighbour', other: 'Something else' };
 const NOTE_Q = { keysafe: 'Where’s the key safe?', concierge: 'Who has the key?', other: 'How do we get in?' };
@@ -82,7 +88,7 @@ const MAX_PHOTOS = 6;
 const SAVED = 'cleaniqo:booking';
 
 const INITIAL = {
-  path: '', i: 0, service: '', size: '', baths: 0, rooms: 0, beds: 6, on: {}, addons: {}, day: '', time: '', postcode: '', address: '', borough: '',
+  path: '', i: 0, service: '', size: '', baths: 0, rooms: 0, roomTypes: {}, beds: 6, on: {}, addons: {}, day: '', time: '', postcode: '', address: '', borough: '',
   access: '', accessNote: '', pref: '', pets: {}, firstName: '', lastName: '', name: '', phone: '', email: '', terms: false,
   leadId: null, token: null, photosSent: 0, ph: null, link: null, linkExpired: false, addrSet: false, disc: null, extraCosts: [], agreed: null,
 };
@@ -263,7 +269,8 @@ export default function App() {
       addonsFor(service).forEach((t) => { if (!t.room && t.options.some((o) => addons[o.key] > 0)) on[t.id] = true; });
       setS((x) => ({
         ...x, path: service === 'specialist' ? 'spec' : 'home', service: service === 'specialist' ? '' : service, size: p.size || '', baths: Number(p.baths) || 1,
-        rooms: Math.max(0, Number(all[roomKey]) || 0), beds: 6 + Math.max(0, Number(all[bedKey]) || 0),
+        rooms: Math.max(0, Number(all[roomKey]) || 0), roomTypes: Number(all[roomKey]) > 0 ? { other: Number(all[roomKey]) } : {},
+        beds: 6 + Math.max(0, Number(all[bedKey]) || 0),
         on, addons, day: r.expired ? '' : (p.day || ''), time: r.expired ? '' : (p.time || ''), postcode: p.postcode || '', address: p.address || '',
         access: p.access || 'home', accessNote: p.accessNote || '', pref: p.pref || 'any', pets: p.pets && typeof p.pets === 'object' ? p.pets : {},
         firstName: r.customer?.firstName || '', lastName: r.customer?.lastName || '', phone: r.customer?.phone || '', email: r.customer?.email || '',
@@ -532,6 +539,7 @@ export default function App() {
     s.access ? `Access: ${ACCESS[s.access]}${s.accessNote.trim() && s.access !== 'home' ? ` — ${s.accessNote.trim()}` : ''}` : '',
     s.pref && s.pref !== 'any' ? `Cleaner preference: ${s.pref}` : '',
     s.pets.none ? 'Pets: none' : petText(s.pets) ? `Pets: ${petText(s.pets)}` : '',
+    s.rooms > 0 ? `Other rooms: ${ROOM_TYPES.filter(([k]) => s.roomTypes[k] > 0).map(([k, l]) => `${s.roomTypes[k]} × ${l.toLowerCase()}`).join(', ') || s.rooms}` : '',
   ].filter(Boolean).join('\n') || null;
 
   const book = async () => {
@@ -666,16 +674,40 @@ export default function App() {
         </div>
       );
       break;
-    case 'rooms':
+    case 'rooms': {
+      const rt = roomTilesFor(service).other;
+      const each = rt ? rt.options[0] : null;
       q = 'Any other rooms?';
-      sub = 'A study, dining room, extra reception, playroom, utility, conservatory, or loft or basement room. Not the kitchen, bathrooms or bedrooms.';
+      sub = `Besides the bedrooms, bathrooms, kitchen and one living room${each ? `. ${money(each.price)} each, about ${each.minutes} minutes` : ''}.`;
+      const putRoom = (k, v) => {
+        const roomTypes = { ...s.roomTypes, [k]: Math.max(0, Math.min(10, v)) };
+        if (!roomTypes[k]) delete roomTypes[k];
+        set({ roomTypes, rooms: Object.values(roomTypes).reduce((a, n) => a + n, 0) });
+      };
       body = (
-        <div className="gflex" style={{ '--cols': 4, '--pcols': 4 }} role="group" aria-label={q}>
-          {[0, 1, 2, 3, 4, 5, 6, 7].map((n) => <Tile key={n} label={n === 0 ? 'None' : n === 7 ? '7+' : String(n)} on={s.rooms === n && (n > 0 || s.roomsSeen)}
-            onClick={() => go({ rooms: n, roomsSeen: true })} />)}
-        </div>
+        <>
+          <div className="qgroup" role="group" aria-label={q}>
+            {ROOM_TYPES.map(([k, label]) => {
+              const n = s.roomTypes[k] || 0;
+              return (
+                <div className="qty" key={k}>
+                  <span><b>{label}</b></span>
+                  <span className="stp">
+                    <button type="button" aria-label={`Fewer: ${label}`} disabled={n <= 0} onClick={() => putRoom(k, n - 1)}>−</button>
+                    <span aria-live="polite">{n}</span>
+                    <button type="button" aria-label={`More: ${label}`} disabled={n >= 10} onClick={() => putRoom(k, n + 1)}>+</button>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+          <button type="button" className="btn" onClick={() => go()}>
+            {s.rooms > 0 ? `Continue · ${s.rooms} room${s.rooms > 1 ? 's' : ''}${each ? `, +${money(each.price * s.rooms)}` : ''}` : 'No other rooms'}
+          </button>
+        </>
       );
       break;
+    }
     case 'extras':
     case 'spec':
       q = cur === 'spec' ? 'What needs cleaning?' : 'Anything extra?';
