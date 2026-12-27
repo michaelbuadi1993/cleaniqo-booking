@@ -260,12 +260,14 @@ export default function App() {
       const rt = roomTilesFor(service);
       const roomOpts = rt.other ? rt.other.options : []; const bedKey = rt.bedroom?.options[0].key;
       const roomTypes = Object.fromEntries(roomOpts.filter((o) => Number(all[o.key]) > 0).map((o) => [o.type, Number(all[o.key])]));
-      const addons = Object.fromEntries(Object.entries(all).filter(([k]) => k !== bedKey && !roomOpts.some((o) => o.key === k)));
+      // Chosen rooms (dashboard links, 27 Dec 2026): the rooms go back into the room picker, the rest are extras.
+      const picks = service === 'rooms' ? Object.fromEntries(Object.entries(all).filter(([k, n]) => k.startsWith('pick_') && Number(n) > 0).map(([k, n]) => [k, Math.min(10, Number(n))])) : {};
+      const addons = Object.fromEntries(Object.entries(all).filter(([k]) => k !== bedKey && !roomOpts.some((o) => o.key === k) && !(k in picks)));
       const on = {};
       addonsFor(service).forEach((t) => { if (!t.room && t.options.some((o) => addons[o.key] > 0)) on[t.id] = true; });
       setS((x) => ({
         ...x, path: service === 'specialist' ? 'spec' : 'home', service: service === 'specialist' ? '' : service, size: p.size || '', baths: Number(p.baths) || 1,
-        rooms: Object.values(roomTypes).reduce((a, n) => a + n, 0), roomTypes,
+        rooms: Object.values(roomTypes).reduce((a, n) => a + n, 0), roomTypes, picks,
         beds: 6 + Math.max(0, Number(all[bedKey]) || 0),
         on, addons, day: r.expired ? '' : (p.day || ''), time: r.expired ? '' : (p.time || ''), postcode: p.postcode || '', address: p.address || '',
         access: p.access || 'home', accessNote: p.accessNote || '', pref: p.pref || 'any', pets: p.pets && typeof p.pets === 'object' ? p.pets : {},
@@ -996,9 +998,12 @@ export default function App() {
         setNudge(id); setTimeout(() => setNudge(''), 2200);
       };
       const n = (id) => (nudge === id ? ' need' : '');
-      const what = [service !== 'specialist' ? `${KIND_NAME[service]}, ${(SIZE_SHORT[s.size] || '').toLowerCase()}` : '',
+      // Chosen rooms: "Chosen rooms: kitchen — deep, bedroom — regular × 2 + inside oven" (rooms first, then extras).
+      const pickLines = service === 'rooms' ? quote.extrasLines.filter((l) => l.key.startsWith('pick_')) : [];
+      const what = [service === 'rooms' ? `${KIND_NAME[service] || 'Chosen rooms'}: ${pickLines.map((l) => l.label.toLowerCase()).join(', ')}`
+          : service !== 'specialist' ? `${KIND_NAME[service]}, ${(SIZE_SHORT[s.size] || '').toLowerCase()}` : '',
         quote.bathSurcharge ? `${Math.min(s.baths - 1, 4)} extra bathroom${s.baths > 2 ? 's' : ''}` : '',
-        ...quote.extrasLines.filter((l) => !l.key.endsWith('_minimum')).map((l) => l.label.toLowerCase()),
+        ...quote.extrasLines.filter((l) => !l.key.endsWith('_minimum') && !l.key.startsWith('pick_')).map((l) => l.label.toLowerCase()),
         ...extraCosts.map((c) => c.label.toLowerCase())].filter(Boolean).join(' + ');
       const getIn = s.access === 'home' ? ACCESS.home : `${ACCESS[s.access]}${s.accessNote ? `: ${s.accessNote}` : ''}`;
       const pets = s.pets.none ? '' : petText(s.pets);
