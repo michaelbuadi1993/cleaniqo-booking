@@ -672,8 +672,11 @@ export default function App() {
       const putPick = (key, v) => { const picks = { ...s.picks, [key]: Math.max(0, Math.min(10, v)) }; if (!picks[key]) delete picks[key]; set({ picks }); };
       const count = Object.values(s.picks).reduce((a, n) => a + n, 0);
       const capLine = (quote.adjustLines || []).find((l) => l.key === 'whole_home_cap');
+      const homeLine = (quote.adjustLines || []).find((l) => l.key === 'whole_home_rate');
+      const isHome = Object.entries(s.picks).filter(([k]) => k.startsWith('pick_bedroom_')).reduce((a, [, n]) => a + n, 0) >= 4
+        && Object.entries(s.picks).some(([k, n]) => k.startsWith('pick_bathroom_') && n > 0);
       q = 'Which rooms?';
-      sub = 'Choose regular or deep for each room. Extras like the oven come next. Never more than the whole home; £60 minimum.';
+      sub = 'Choose regular or deep for each room. Extras like the oven come next. Never more than the whole home; 4+ bedrooms with a bathroom are priced as a whole home; £60 minimum.';
       body = (
         <>
           <div className="qgroup" role="group" aria-label={q}>
@@ -699,7 +702,8 @@ export default function App() {
               </div>
             ))}
           </div>
-          {capLine && <div className="msg msg--info">Capped at the price of a whole {capLine.cap.level} clean of {capLine.cap.beds === 0 ? 'a studio' : `a ${Math.min(capLine.cap.beds, 99)}-bed`}: you save {money(-capLine.amount)}.</div>}
+          {capLine && <div className="msg msg--info">Capped at the whole-home price for these rooms: you save {money(-capLine.amount)}.</div>}
+          {(homeLine || isHome) && <div className="msg msg--info">With 4 or more bedrooms and a bathroom, these rooms are priced and timed as a whole home, at our whole-home rate.</div>}
           <button type="button" className="btn" disabled={!count} onClick={() => go()}>
             {count ? `Continue · ${count} room${count > 1 ? 's' : ''}, ${money(quote.total)}` : 'Choose at least one room'}
           </button>

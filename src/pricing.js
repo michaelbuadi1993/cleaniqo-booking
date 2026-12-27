@@ -383,6 +383,50 @@ export function roomsWholeHomeCap(addons = {}) {
   return { level, size: sizeKey, beds, baths, cap: +cap.toFixed(2) };
 }
 
+// Chosen rooms (187c, owner 27 Dec 2026): an order with ROOMS_HOME_FROM_BEDROOMS or more bedrooms and a bathroom is
+// priced and timed as the home those rooms make (list price for that many bedrooms and bathrooms, other rooms at the
+// whole-home room prices, bedrooms over six). All regular → regular home; all deep → deep home; mixed → regular home
+// plus the deep difference for each room chosen as deep, never more than the deep home. Same as the database's
+// rooms_whole_home. Minutes are one cleaner's, rooms only.
+export const ROOMS_HOME_FROM_BEDROOMS = 4;
+function roomsHomeAtLevel(picks, level) {
+  const count = (t) => picks.filter(([k]) => k.startsWith(`pick_${t}_`)).reduce((a, [, q]) => a + Number(q), 0);
+  const beds = count('bedroom');
+  const baths = Math.max(count('bathroom'), 1);
+  const sizeKey = beds === 0 ? 'studio' : `bed${Math.min(beds, 6)}`;
+  let price = lookup(BASE_PRICES, level, sizeKey, 0) + lookup(EXTRA_BATH_SURCHARGE, level, Math.min(baths - 1, 4), 0);
+  let minutes = Math.round((ETA_ONE_CLEANER?.[level]?.[sizeKey]?.[1] || 0) * 60 + (EXTRA_BATH_TIME?.[level]?.[Math.min(baths - 1, 4)]?.[1] || 0) * 60);
+  const tiles = roomTilesFor(level);
+  for (const [k, q] of picks) {
+    const type = k.split('_')[1];
+    if (['kitchen', 'bathroom', 'living', 'bedroom'].includes(type)) continue;
+    const o = tiles.other && tiles.other.options.find((x) => x.type === type);
+    if (o) { price += o.price * Number(q); minutes += o.minutes * Number(q); }
+  }
+  if (beds > 6 && tiles.bedroom) { price += (beds - 6) * tiles.bedroom.options[0].price; minutes += (beds - 6) * tiles.bedroom.options[0].minutes; }
+  return { price, minutes };
+}
+export function roomsWholeHome(addons = {}) {
+  const picks = Object.entries(addons).filter(([k, q]) => k.startsWith('pick_') && Number(q) > 0);
+  const count = (t) => picks.filter(([k]) => k.startsWith(`pick_${t}_`)).reduce((a, [, q]) => a + Number(q), 0);
+  if (count('bedroom') < ROOMS_HOME_FROM_BEDROOMS || count('bathroom') < 1) return null;
+  const reg = roomsHomeAtLevel(picks, 'regular');
+  const deep = roomsHomeAtLevel(picks, 'deep');
+  const anyDeep = picks.some(([k]) => k.endsWith('_deep'));
+  const anyReg = picks.some(([k]) => k.endsWith('_regular'));
+  if (!anyDeep) return { level: 'regular', ...reg };
+  if (!anyReg) return { level: 'deep', ...deep };
+  const opts = (ADDONS.find((t) => t.chooser) || { options: [] }).options;
+  let up = 0; let upMin = 0;
+  for (const [k, q] of picks) {
+    if (!k.endsWith('_deep')) continue;
+    const d = opts.find((o) => o.key === k);
+    const r = opts.find((o) => o.key === k.replace(/_deep$/, '_regular'));
+    if (d && r) { up += (d.price - r.price) * Number(q); upMin += (d.minutes - r.minutes) * Number(q); }
+  }
+  return { level: 'mixed', price: Math.min(reg.price + up, deep.price), minutes: Math.min(reg.minutes + upMin, deep.minutes) };
+}
+
 export function computeQuote(state) {
   const empty = {
     base: 0, bathSurcharge: 0, extras: 0, extrasLines: [], subtotal: 0, total: 0,
@@ -394,12 +438,19 @@ export function computeQuote(state) {
   // order (187b): rooms at regular or deep plus any extras; the rooms are capped at the whole-home price; £60 minimum per visit.
   if (service === 'specialist' || service === 'rooms') {
     const add = priceAddons(service, addons);
-    const h = 0.25 + add.minutes / 60;
+    let h = 0.25 + add.minutes / 60;
+    const home = service === 'rooms' ? roomsWholeHome(addons) : null;
+    if (home) {
+      const opts = (ADDONS.find((t) => t.chooser) || { options: [] }).options;
+      const pickMin = opts.reduce((a, o) => a + o.minutes * Math.min(Math.floor(Number(addons[o.key]) || 0), 20), 0);
+      h = (Math.max(home.minutes, 15 + pickMin) + (add.minutes - pickMin)) / 60;
+    }
     const crew = add.lines.length ? crewFor(Math.round(h * 60)) : 1;
     const adjustLines = [];
     if (service === 'rooms' && add.lines.length) {
       const rooms = add.lines.filter((l) => l.key.startsWith('pick_')).reduce((a, l) => a + l.amount, 0);
-      const cap = roomsWholeHomeCap(addons);
+      const cap = home ? null : roomsWholeHomeCap(addons);
+      if (home && rooms !== home.price) adjustLines.push({ key: 'whole_home_rate', label: 'Whole-home rate (4+ bedrooms with a bathroom)', amount: +(home.price - rooms).toFixed(2), home });
       if (cap && rooms > cap.cap) adjustLines.push({ key: 'whole_home_cap', label: 'Capped at the whole-home price', amount: +(cap.cap - rooms).toFixed(2), cap });
       const sub = add.total + adjustLines.reduce((a, l) => a + l.amount, 0);
       if (sub > 0 && sub < ROOMS_MINIMUM) adjustLines.push({ key: 'rooms_visit_minimum', label: 'Minimum visit top-up', amount: +(ROOMS_MINIMUM - sub).toFixed(2) });
