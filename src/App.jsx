@@ -376,6 +376,19 @@ export default function App() {
     }
   };
 
+  // Picking an address (27 Dec 2026): the list has only the search's text; the full address (and area) is fetched for the
+  // one picked. If that fails, the list's own text is used, so nobody is stuck.
+  const [picking, setPicking] = useState('');
+  const pickAddress = async (a) => {
+    const fallback = { address: a.full, postcode: validateUkPostcode(a.postcode).value || pc.value, borough: a.district || a.town || '' };
+    if (!a.id) { afterAddress(fallback); return; }
+    setPicking(a.id);
+    try {
+      const d = await api.addressDetail(a.id);
+      afterAddress(d && d.full ? { address: d.full, postcode: validateUkPostcode(d.postcode).value || fallback.postcode, borough: d.district || d.town || '' } : fallback);
+    } catch (_) { afterAddress(fallback); } finally { setPicking(''); }
+  };
+
   // ── photos ────────────────────────────────────────────────────────────────
   const addPhotos = async (files) => {
     const picked = Array.from(files || []).filter((f) => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name));
@@ -594,8 +607,8 @@ export default function App() {
       {addr.list.length > 0 && (
         <div className="list" role="group" aria-label="Your address">
           {addr.list.map((a) => (
-            <button type="button" key={a.full} onClick={() => afterAddress({ address: a.full, postcode: (validateUkPostcode(a.postcode).value || pc.value), borough: a.district || a.town || '' })}>
-              {a.full}, {validateUkPostcode(a.postcode).value || pc.value}
+            <button type="button" key={a.id || a.full} disabled={!!picking} aria-busy={picking === a.id ? 'true' : undefined} onClick={() => pickAddress(a)}>
+              {a.full}, {validateUkPostcode(a.postcode).value || pc.value}{picking === a.id ? ' …' : ''}
             </button>
           ))}
           <button type="button" className="list__other" onClick={() => setAddr((x) => ({ ...x, list: [], manual: true }))}>It’s not here</button>

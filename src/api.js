@@ -70,6 +70,8 @@ export const api = {
   uploadPhoto,
   lookupAddresses: (postcode) =>
     get(`/api/public/address-lookup?postcode=${encodeURIComponent(postcode)}`),
+  // The full address for the one picked (one Loqate charge per booking; the list itself costs none).
+  addressDetail: (id) => get(`/api/public/address-detail?id=${encodeURIComponent(id)}`),
 };
 
 export const WHATSAPP_URL = 'https://wa.me/447348472250';
