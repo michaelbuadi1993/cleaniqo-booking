@@ -221,14 +221,41 @@ export const ADDONS = [
   { id: 'eco', label: 'Eco products', services: ALL,
     options: [{ key: 'eco', label: 'Eco products', price: 15, minutes: 0 }] },
   // Large homes (owner, 27 Dec 2026). Asked with the home's size, not shown among the add-ons (`room: true`).
-  // A room's time from the time table (regular ~40 min, deep ~80 min) at the service's own hourly rate; end of tenancy
-  // deep + 20%. Same keys, prices and minutes as the database's service_extras (186).
+  // Other rooms by type: time relative to an average room (regular 40 min, deep 80 min), priced at the service's own
+  // hourly rate; end of tenancy deep + 20%. Same keys, prices and minutes as the database's service_extras (186, 186b).
   { id: 'rooms_regular', label: 'Other rooms', services: ['regular'], pick: 'count', room: 'other',
-    options: [{ key: 'room_regular', label: 'Rooms', price: 20, minutes: 40 }] },
+    options: [
+      { key: 'room_study_regular', type: 'study', label: 'Study or home office', price: 15, minutes: 30 },
+      { key: 'room_dining_regular', type: 'dining', label: 'Dining room', price: 20, minutes: 40 },
+      { key: 'room_reception_regular', type: 'reception', label: 'Extra living or reception room', price: 25, minutes: 50 },
+      { key: 'room_playroom_regular', type: 'playroom', label: 'Playroom or games room', price: 25, minutes: 50 },
+      { key: 'room_utility_regular', type: 'utility', label: 'Utility room', price: 15, minutes: 30 },
+      { key: 'room_conservatory_regular', type: 'conservatory', label: 'Conservatory or sunroom', price: 25, minutes: 50 },
+      { key: 'room_loft_regular', type: 'loft', label: 'Loft or basement room', price: 20, minutes: 40 },
+      { key: 'room_regular', type: 'other', label: 'Something else', price: 20, minutes: 40 },
+    ] },
   { id: 'rooms_deep', label: 'Other rooms', services: ['deep'], pick: 'count', room: 'other',
-    options: [{ key: 'room_deep', label: 'Rooms', price: 45, minutes: 80 }] },
+    options: [
+      { key: 'room_study_deep', type: 'study', label: 'Study or home office', price: 35, minutes: 60 },
+      { key: 'room_dining_deep', type: 'dining', label: 'Dining room', price: 45, minutes: 80 },
+      { key: 'room_reception_deep', type: 'reception', label: 'Extra living or reception room', price: 55, minutes: 100 },
+      { key: 'room_playroom_deep', type: 'playroom', label: 'Playroom or games room', price: 55, minutes: 100 },
+      { key: 'room_utility_deep', type: 'utility', label: 'Utility room', price: 35, minutes: 60 },
+      { key: 'room_conservatory_deep', type: 'conservatory', label: 'Conservatory or sunroom', price: 55, minutes: 100 },
+      { key: 'room_loft_deep', type: 'loft', label: 'Loft or basement room', price: 45, minutes: 80 },
+      { key: 'room_deep', type: 'other', label: 'Something else', price: 45, minutes: 80 },
+    ] },
   { id: 'rooms_eot', label: 'Other rooms', services: ['end_of_tenancy'], pick: 'count', room: 'other',
-    options: [{ key: 'room_eot', label: 'Rooms', price: 54, minutes: 80 }] },
+    options: [
+      { key: 'room_study_eot', type: 'study', label: 'Study or home office', price: 42, minutes: 60 },
+      { key: 'room_dining_eot', type: 'dining', label: 'Dining room', price: 54, minutes: 80 },
+      { key: 'room_reception_eot', type: 'reception', label: 'Extra living or reception room', price: 66, minutes: 100 },
+      { key: 'room_playroom_eot', type: 'playroom', label: 'Playroom or games room', price: 66, minutes: 100 },
+      { key: 'room_utility_eot', type: 'utility', label: 'Utility room', price: 42, minutes: 60 },
+      { key: 'room_conservatory_eot', type: 'conservatory', label: 'Conservatory or sunroom', price: 66, minutes: 100 },
+      { key: 'room_loft_eot', type: 'loft', label: 'Loft or basement room', price: 54, minutes: 80 },
+      { key: 'room_eot', type: 'other', label: 'Something else', price: 54, minutes: 80 },
+    ] },
   // Bedrooms over six: only with a 6-bed (computeQuote drops them otherwise).
   { id: 'bedrooms_regular', label: 'Bedrooms over six', services: ['regular'], pick: 'count', room: 'bedroom',
     options: [{ key: 'bedroom_regular', label: 'Bedrooms', price: 25, minutes: 45 }] },

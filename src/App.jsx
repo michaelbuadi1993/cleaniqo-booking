@@ -61,12 +61,7 @@ const ICONS = {
 const TILE_ICON = { oven: 'oven', fridge: 'fridge', upholstery: 'sofa', carpet: 'carpet', curtains: 'curtain', windows: 'window', outdoor: 'leaf', stairs: 'stairs', garage: 'garage', eco: 'eco' };
 const TILE_SHORT = { upholstery: 'Sofa & armchairs', carpet: 'Carpets', curtains: 'Curtains', windows: 'Outside windows', outdoor: 'Balcony or garden', garage: 'Garage', eco: 'Eco products', stairs: 'Stairs', oven: 'Oven', fridge: 'Fridge' };
 const SIZE_SHORT = { house_share: 'Room in a share', studio: 'Studio', one_bed: '1 bed', two_bed: '2 beds', three_bed: '3 beds', four_bed: '4 beds', five_bed: '5 beds', six_bed: '6 beds' };
-// Other rooms, named so people know what counts (owner, 27 Dec 2026). Each is priced as one room; the names go to the cleaner.
-const ROOM_TYPES = [
-  ['study', 'Study or home office'], ['dining', 'Dining room'], ['reception', 'Extra living or reception room'],
-  ['playroom', 'Playroom or games room'], ['utility', 'Utility room'], ['conservatory', 'Conservatory or sunroom'],
-  ['loft', 'Loft or basement room'], ['other', 'Something else'],
-];
+// Other rooms come from the price list by type (study, dining …), each with its own price (owner, 27 Dec 2026).
 const KIND_NAME = { regular: 'Regular clean', deep: 'Deep clean', end_of_tenancy: 'End of tenancy clean', specialist: 'Specialist clean' };
 const ACCESS = { home: 'I’ll be in', keysafe: 'Key safe', concierge: 'Concierge or neighbour', other: 'Something else' };
 const NOTE_Q = { keysafe: 'Where’s the key safe?', concierge: 'Who has the key?', other: 'How do we get in?' };
@@ -263,13 +258,14 @@ export default function App() {
       const all = p.addons && typeof p.addons === 'object' ? p.addons : {};
       // Other rooms and bedrooms over six (large homes, 27 Dec 2026) are counts of their own, not add-on tiles.
       const rt = roomTilesFor(service);
-      const roomKey = rt.other?.options[0].key; const bedKey = rt.bedroom?.options[0].key;
-      const addons = Object.fromEntries(Object.entries(all).filter(([k]) => k !== roomKey && k !== bedKey));
+      const roomOpts = rt.other ? rt.other.options : []; const bedKey = rt.bedroom?.options[0].key;
+      const roomTypes = Object.fromEntries(roomOpts.filter((o) => Number(all[o.key]) > 0).map((o) => [o.type, Number(all[o.key])]));
+      const addons = Object.fromEntries(Object.entries(all).filter(([k]) => k !== bedKey && !roomOpts.some((o) => o.key === k)));
       const on = {};
       addonsFor(service).forEach((t) => { if (!t.room && t.options.some((o) => addons[o.key] > 0)) on[t.id] = true; });
       setS((x) => ({
         ...x, path: service === 'specialist' ? 'spec' : 'home', service: service === 'specialist' ? '' : service, size: p.size || '', baths: Number(p.baths) || 1,
-        rooms: Math.max(0, Number(all[roomKey]) || 0), roomTypes: Number(all[roomKey]) > 0 ? { other: Number(all[roomKey]) } : {},
+        rooms: Object.values(roomTypes).reduce((a, n) => a + n, 0), roomTypes,
         beds: 6 + Math.max(0, Number(all[bedKey]) || 0),
         on, addons, day: r.expired ? '' : (p.day || ''), time: r.expired ? '' : (p.time || ''), postcode: p.postcode || '', address: p.address || '',
         access: p.access || 'home', accessNote: p.accessNote || '', pref: p.pref || 'any', pets: p.pets && typeof p.pets === 'object' ? p.pets : {},
@@ -303,10 +299,10 @@ export default function App() {
   const allAddons = useMemo(() => {
     const rt = roomTilesFor(service);
     const a = { ...s.addons };
-    if (rt.other && s.rooms > 0) a[rt.other.options[0].key] = s.rooms;
+    if (rt.other) rt.other.options.forEach((o) => { if (s.roomTypes[o.type] > 0) a[o.key] = s.roomTypes[o.type]; });
     if (rt.bedroom && s.size === 'six_bed' && s.beds > 6) a[rt.bedroom.options[0].key] = s.beds - 6;
     return a;
-  }, [service, s.addons, s.rooms, s.beds, s.size]);
+  }, [service, s.addons, s.roomTypes, s.beds, s.size]);
   const quote = useMemo(() => computeQuote({ service, propertyType: s.size, extraBathrooms: Math.min(Math.max(s.baths - 1, 0), 4), addons: allAddons }), [service, s.size, s.baths, allAddons]);
 
   // The provisional photo price (060): the same percentage the server applies, on the price-list price before add-ons.
@@ -539,7 +535,7 @@ export default function App() {
     s.access ? `Access: ${ACCESS[s.access]}${s.accessNote.trim() && s.access !== 'home' ? ` — ${s.accessNote.trim()}` : ''}` : '',
     s.pref && s.pref !== 'any' ? `Cleaner preference: ${s.pref}` : '',
     s.pets.none ? 'Pets: none' : petText(s.pets) ? `Pets: ${petText(s.pets)}` : '',
-    s.rooms > 0 ? `Other rooms: ${ROOM_TYPES.filter(([k]) => s.roomTypes[k] > 0).map(([k, l]) => `${s.roomTypes[k]} × ${l.toLowerCase()}`).join(', ') || s.rooms}` : '',
+    s.rooms > 0 ? `Other rooms: ${(roomTilesFor(service).other?.options || []).filter((o) => s.roomTypes[o.type] > 0).map((o) => `${s.roomTypes[o.type]} × ${o.label.toLowerCase()}`).join(', ') || s.rooms}` : '',
   ].filter(Boolean).join('\n') || null;
 
   const book = async () => {
@@ -675,34 +671,34 @@ export default function App() {
       );
       break;
     case 'rooms': {
-      const rt = roomTilesFor(service).other;
-      const each = rt ? rt.options[0] : null;
+      const opts = roomTilesFor(service).other?.options || [];
       q = 'Any other rooms?';
-      sub = `Besides the bedrooms, bathrooms, kitchen and one living room${each ? `. ${money(each.price)} each, about ${each.minutes} minutes` : ''}.`;
+      sub = 'Besides the bedrooms, bathrooms, kitchen and one living room.';
       const putRoom = (k, v) => {
         const roomTypes = { ...s.roomTypes, [k]: Math.max(0, Math.min(10, v)) };
         if (!roomTypes[k]) delete roomTypes[k];
         set({ roomTypes, rooms: Object.values(roomTypes).reduce((a, n) => a + n, 0) });
       };
+      const added = opts.reduce((a, o) => a + o.price * (s.roomTypes[o.type] || 0), 0);
       body = (
         <>
           <div className="qgroup" role="group" aria-label={q}>
-            {ROOM_TYPES.map(([k, label]) => {
-              const n = s.roomTypes[k] || 0;
+            {opts.map((o) => {
+              const n = s.roomTypes[o.type] || 0;
               return (
-                <div className="qty" key={k}>
-                  <span><b>{label}</b></span>
+                <div className="qty" key={o.type}>
+                  <span><b>{o.label}</b><small className="qty__price">{money(o.price)} each · about {o.minutes} min</small></span>
                   <span className="stp">
-                    <button type="button" aria-label={`Fewer: ${label}`} disabled={n <= 0} onClick={() => putRoom(k, n - 1)}>−</button>
+                    <button type="button" aria-label={`Fewer: ${o.label}`} disabled={n <= 0} onClick={() => putRoom(o.type, n - 1)}>−</button>
                     <span aria-live="polite">{n}</span>
-                    <button type="button" aria-label={`More: ${label}`} disabled={n >= 10} onClick={() => putRoom(k, n + 1)}>+</button>
+                    <button type="button" aria-label={`More: ${o.label}`} disabled={n >= 10} onClick={() => putRoom(o.type, n + 1)}>+</button>
                   </span>
                 </div>
               );
             })}
           </div>
           <button type="button" className="btn" onClick={() => go()}>
-            {s.rooms > 0 ? `Continue · ${s.rooms} room${s.rooms > 1 ? 's' : ''}${each ? `, +${money(each.price * s.rooms)}` : ''}` : 'No other rooms'}
+            {s.rooms > 0 ? `Continue · ${s.rooms} room${s.rooms > 1 ? 's' : ''}, +${money(added)}` : 'No other rooms'}
           </button>
         </>
       );
