@@ -164,14 +164,28 @@ function LookCard({ look, state, onSet, onFile, busy, onDone, onChosen }) {
   const have = look.item && (state?.addons || {})[look.item.key] > 0;
   return (
     <div className="look" role="group" aria-label="Examples">
-      <div className="look__row">
-        {look.photos.map((p, i) => (
-          <a key={i} className="look__img" href={p.link} target="_blank" rel="noopener noreferrer"><img src={p.src} alt={p.alt} loading="lazy" /></a>
-        ))}
-      </div>
-      {look.source === 'unsplash'
-        ? <p className="look__credit">Photos by {look.photos.map((p, i) => <span key={i}>{i ? ', ' : ''}<a href={p.link} target="_blank" rel="noopener noreferrer">{p.by}</a></span>)} on <a href={look.source_link} target="_blank" rel="noopener noreferrer">Unsplash</a></p>
-        : <p className="look__credit">{look.credit}: {look.photos.map((p, i) => <span key={i}>{i ? ', ' : ''}<a href={p.link} target="_blank" rel="noopener noreferrer">{p.by}</a></span>)}</p>}
+      {look.source === 'unsplash' ? (
+        // Credit on the photos (owner, 27 Dec: "how a lot of apps do it"): each photographer's name in the corner of their
+        // photo, linked to their Unsplash profile, and "Unsplash" on the last one. Always visible, as Unsplash requires.
+        <div className="look__row">
+          {look.photos.map((p, i) => (
+            <figure key={i} className="look__img">
+              <img src={p.src} alt={p.alt} loading="lazy" />
+              <figcaption className="look__by"><a href={p.link} target="_blank" rel="noopener noreferrer">{p.by}</a></figcaption>
+              {i === look.photos.length - 1 && <a className="look__src" href={look.source_link} target="_blank" rel="noopener noreferrer" aria-label="Photos on Unsplash">Unsplash</a>}
+            </figure>
+          ))}
+        </div>
+      ) : (
+        <>
+          <div className="look__row">
+            {look.photos.map((p, i) => (
+              <a key={i} className="look__img" href={p.link} target="_blank" rel="noopener noreferrer"><img src={p.src} alt={p.alt} loading="lazy" /></a>
+            ))}
+          </div>
+          <p className="look__credit">{look.credit}: {look.photos.map((p, i) => <span key={i}>{i ? ', ' : ''}<a href={p.link} target="_blank" rel="noopener noreferrer">{p.by}</a></span>)}</p>
+        </>
+      )}
       {look.item && <p className="look__item">{look.item.label}: <b>{money(look.item.price)}</b></p>}
       {look.note && <p className="look__item">{look.note}.</p>}
       <input ref={file} type="file" accept="image/*" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; onDone(); }} />
