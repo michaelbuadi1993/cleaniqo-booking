@@ -95,7 +95,7 @@ export const BASE_PRICES = {
 export const EXTRA_BATH_SURCHARGE = {
   regular:        { 0: 0, 1: 15, 2: 30, 3: 40, 4: 50 },
   deep:           { 0: 0, 1: 35, 2: 70, 3: 100, 4: 130 },   // £35 each from 27 Dec 2026 (owner; 188)
-  end_of_tenancy: { 0: 0, 1: 25, 2: 50, 3: 70, 4: 90 },
+  end_of_tenancy: { 0: 0, 1: 42, 2: 84, 3: 120, 4: 156 },  // deep + 20% from 27 Dec 2026 (owner; 188a)
 };
 
 // Estimated time of completion (in hours) for a SINGLE cleaner.
