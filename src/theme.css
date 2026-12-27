@@ -321,3 +321,8 @@ h1 + .msg { margin: 0 0 14px; }
 .stp--sm span { min-width: 18px; text-align: center; }
 .chatrooms .chip--go { align-self: flex-start; margin-top: 4px; }
 @media (max-width: 380px) { .chatroom { grid-template-columns: 1fr; } .chatroom__lv { flex-direction: row; justify-content: space-between; } }
+/* When and where on the chat's price card (27 Dec 2026): postcode, day and time together. */
+.ww { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.ww .inp--pc { max-width: 220px; }
+.ww .chips { margin-top: 2px; }
+.ww .btn { margin-top: 10px; }

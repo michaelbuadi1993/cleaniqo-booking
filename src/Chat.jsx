@@ -103,7 +103,43 @@ function Controls({ next, state, onSet, busy }) {
   }
 }
 
-function QuoteCard({ quote, onBook, onForm, busy }) {
+/** Postcode, day and time together, on the price card (27 Dec 2026: fewer steps). Sends what's filled in at once. */
+function WhenWhere({ state, missing, onSet, busy }) {
+  const [pc, setPc] = useState(state.postcode || '');
+  const [day, setDay] = useState(state.day || '');
+  const [time, setTime] = useState(state.time || '');
+  const pcOk = /^[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}$/i.test(pc.trim());
+  const ready = pcOk && day && time;
+  const send = () => {
+    const patch = {};
+    if (pc.trim() && pc.trim().toUpperCase() !== state.postcode) patch.postcode = pc.trim();
+    if (day && day !== state.day) patch.day = day;
+    if (time && time !== state.time) patch.time = time;
+    if (Object.keys(patch).length) onSet(patch, [pc.trim().toUpperCase(), day && dayLabel(day), time].filter(Boolean).join(', '));
+  };
+  return (
+    <div className="ww" role="group" aria-label="When and where">
+      <p className="qcard__h">When and where</p>
+      <label className="lbl" htmlFor="ww-pc">Postcode</label>
+      <input id="ww-pc" className="inp inp--pc" value={pc} onChange={(e) => setPc(e.target.value.toUpperCase())} placeholder="e.g. SE5 8JA" autoComplete="postal-code" />
+      <span className="lbl">Day</span>
+      <div className="chips">
+        {[1, 2, 3, 4, 5, 6, 7].map((o) => { const iso = london(o); return <button key={iso} type="button" className="chip" aria-pressed={day === iso ? 'true' : 'false'} onClick={() => setDay(iso)}>{dayLabel(iso)}</button>; })}
+        <label className="chip chip--date">{day && ![1, 2, 3, 4, 5, 6, 7].some((o) => london(o) === day) ? dayLabel(day) : 'Another day'}
+          <input type="date" min={london(1)} max={london(120)} onChange={(e) => e.target.value && setDay(e.target.value)} />
+        </label>
+      </div>
+      <span className="lbl">Start time</span>
+      <div className="chips">{TIMES.map((t) => <button key={t} type="button" className="chip" aria-pressed={time === t ? 'true' : 'false'} onClick={() => setTime(t)}>{t}</button>)}</div>
+      <button type="button" className="btn" disabled={busy || !ready} onClick={send}>
+        {ready ? 'Continue' : missing.includes('postcode') && !pcOk ? 'Add your postcode' : !day ? 'Pick a day' : 'Pick a time'}
+      </button>
+    </div>
+  );
+}
+
+function QuoteCard({ quote, draft, onSet, onBook, onForm, busy }) {
+  const need = (draft?.missing || []).filter((f) => ['postcode', 'day', 'time'].includes(f));
   return (
     <div className="qcard">
       <p className="qcard__h">How your price is worked out</p>
@@ -115,7 +151,9 @@ function QuoteCard({ quote, onBook, onForm, busy }) {
       ))}
       <div className="qcard__t"><span>Total</span><span>{money(quote.total)}</span></div>
       <p className="qcard__n">{quote.time_note} You pay on the next page, the same secure checkout as always.</p>
-      <button type="button" className="btn" disabled={busy} onClick={onBook}>Book and pay</button>
+      {need.length > 0 && draft
+        ? <WhenWhere state={draft.state} missing={need} onSet={onSet} busy={busy} />
+        : <button type="button" className="btn" disabled={busy} onClick={onBook}>Book and pay</button>}
       <button type="button" className="link" onClick={onForm}>Change something on the form</button>
     </div>
   );
@@ -216,7 +254,7 @@ export default function Chat({ onClose, onForm, start }) {
     track('step', { step: 'chat_open' });
     run(async () => {
       if (conv && !start) {
-        try { const r = await api.chat('get', conv); setDraft(r.draft); us('Welcome back. Carry on where you left off.'); return; } catch (_) { keep(null); }
+        try { const r = await api.chat('get', conv); setDraft(r.draft); setQuote(r.draft.last_quote || null); us('Welcome back. Carry on where you left off.'); return; } catch (_) { keep(null); }
       }
       const r = await api.chat('start', {});
       const c = { id: r.draft.id, token: r.token };
@@ -232,13 +270,12 @@ export default function Chat({ onClose, onForm, start }) {
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); }, [msgs, quote, human]);
 
-  // Everything needed: price it straight away.
-  const priceIfReady = async (d) => {
-    if (d && !d.missing.length && !d.handed_over) {
-      const p = await api.chat('price', conv);
-      setDraft(p.draft); setQuote(p.quote); us(p.reply);
-      track('price_shown', { service: d.state.service, amount: p.quote.total.toFixed(2), detail: { path: 'chat' } });
-    }
+
+
+  // A turn's answer carries the price as soon as the clean is known (27 Dec 2026): no second request for it.
+  const showQuote = (r) => {
+    setQuote(r.quote || null);
+    if (r.quote && (!quote || quote.total !== r.quote.total)) track('price_shown', { service: r.draft?.state?.service, amount: r.quote.total.toFixed(2), detail: { path: 'chat' } });
   };
 
   const say = (given) => {
@@ -248,17 +285,17 @@ export default function Chat({ onClose, onForm, start }) {
     me(t);
     run(async () => {
       const r = await api.chat('say', { ...conv, text: t });
-      setDraft(r.draft); setQuote(null); us(r.reply);
-      if (r.offer === 'handover') { setHuman(true); return; }
-      await priceIfReady(r.draft);
+      setDraft(r.draft); us(r.reply);
+      if (r.offer === 'handover') { setQuote(null); setHuman(true); return; }
+      showQuote(r);
     });
   };
   const tap = (patch, label) => {
     me(label);
     run(async () => {
       const r = await api.chat('set', { ...conv, patch });
-      setDraft(r.draft); setQuote(null);
-      if (r.draft.missing.length) us(r.reply); else await priceIfReady(r.draft);
+      setDraft(r.draft); us(r.reply);
+      showQuote(r);
     });
   };
   const book = () => run(async () => {
@@ -339,7 +376,7 @@ export default function Chat({ onClose, onForm, start }) {
             )}
           </div>
         ))}
-        {quote && !done && <QuoteCard quote={quote} onBook={book} onForm={toForm} busy={busy} />}
+        {quote && !done && <QuoteCard quote={quote} draft={draft} onSet={tap} onBook={book} onForm={toForm} busy={busy} />}
         {human && !done && <Handover onSend={handover} onClose={() => setHuman(false)} busy={busy} />}
         {busy && <div className="turn turn--us turn--typing" aria-label="Cleaniqo is typing"><span /><span /><span /></div>}
         {error && <div className="msg msg--amber" role="status">{error}</div>}
