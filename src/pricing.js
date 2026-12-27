@@ -358,28 +358,36 @@ function addRange(a, b) {
   return [a[0] + b[0], a[1] + b[1]];
 }
 
-// Chosen rooms (187b): the whole-home price the rooms are capped at. The highest level chosen (deep if any room is deep);
+// Chosen rooms (187b, 187d): the whole-home price the rooms are capped at: regular home, deep home, or for a mix the regular
+// home plus the deep difference for each deep room (never more than the deep home);
 // bedrooms and bathrooms chosen give the size; other rooms at that level's prices; bedrooms over six. Same as the
 // database's rooms_whole_home_cap.
 const ROOMS_MINIMUM = 60;
 export function roomsWholeHomeCap(addons = {}) {
   const picks = Object.entries(addons).filter(([k, q]) => k.startsWith('pick_') && Number(q) > 0);
   if (!picks.length) return null;
-  const level = picks.some(([k]) => k.endsWith('_deep')) ? 'deep' : 'regular';
   const count = (t) => picks.filter(([k]) => k.startsWith(`pick_${t}_`)).reduce((a, [, q]) => a + Number(q), 0);
   const beds = count('bedroom');
   const baths = Math.max(count('bathroom'), 1);
   const sizeKey = beds === 0 ? 'studio' : `bed${Math.min(beds, 6)}`;
-  let cap = lookup(BASE_PRICES, level, sizeKey, 0) + lookup(EXTRA_BATH_SURCHARGE, level, Math.min(baths - 1, 4), 0);
-  const others = roomTilesFor(level).other;
-  for (const [k, q] of picks) {
-    const type = k.split('_')[1];
-    if (['kitchen', 'bathroom', 'living', 'bedroom'].includes(type)) continue;
-    const o = others && others.options.find((x) => x.type === type);
-    if (o) cap += o.price * Number(q);
+  const anyDeep = picks.some(([k]) => k.endsWith('_deep'));
+  const anyReg = picks.some(([k]) => k.endsWith('_regular'));
+  const reg = roomsHomeAtLevel(picks, 'regular');
+  const deep = roomsHomeAtLevel(picks, 'deep');
+  let level; let cap;
+  if (!anyDeep) { level = 'regular'; cap = reg.price; }
+  else if (!anyReg) { level = 'deep'; cap = deep.price; }
+  else {
+    const opts = (ADDONS.find((t) => t.chooser) || { options: [] }).options;
+    let up = 0;
+    for (const [k, q] of picks) {
+      if (!k.endsWith('_deep')) continue;
+      const d = opts.find((o) => o.key === k);
+      const r = opts.find((o) => o.key === k.replace(/_deep$/, '_regular'));
+      if (d && r) up += (d.price - r.price) * Number(q);
+    }
+    level = 'mixed'; cap = Math.min(reg.price + up, deep.price);
   }
-  const bedTile = roomTilesFor(level).bedroom;
-  if (beds > 6 && bedTile) cap += (beds - 6) * bedTile.options[0].price;
   return { level, size: sizeKey, beds, baths, cap: +cap.toFixed(2) };
 }
 
