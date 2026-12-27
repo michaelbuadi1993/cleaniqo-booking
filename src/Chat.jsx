@@ -48,6 +48,40 @@ function Controls({ next, state, onSet, busy }) {
         </div>
       );
     }
+    case 'rooms': {
+      // Chosen rooms (owner, 27 Dec 2026): regular or deep for each room, the same prices as the form's room picker.
+      const opts = addonsFor('rooms').find((t) => t.chooser)?.options || [];
+      const types = [...new Map(opts.map((o) => [o.type, o.name])).entries()];
+      const n = Object.values(picked).reduce((a, x) => a + (Number(x) || 0), 0);
+      const put = (key, v) => setPicked((x) => { const y = { ...x, [key]: Math.max(0, Math.min(10, v)) }; if (!y[key]) delete y[key]; return y; });
+      const said = opts.filter((o) => picked[o.key] > 0).map((o) => `${picked[o.key] > 1 ? `${picked[o.key]} × ` : ''}${o.name.toLowerCase()} (${o.level})`).join(', ');
+      return (
+        <div className="chatrooms">
+          {types.map(([type, name]) => (
+            <div className="chatroom" key={type}>
+              <b>{name}</b>
+              {['regular', 'deep'].map((lv) => {
+                const o = opts.find((x) => x.type === type && x.level === lv);
+                const v = picked[o.key] || 0;
+                return (
+                  <span className="chatroom__lv" key={lv}>
+                    <small>{lv === 'deep' ? 'Deep' : 'Regular'} {money(o.price)}</small>
+                    <span className="stp stp--sm">
+                      <button type="button" aria-label={`Fewer: ${name}, ${lv}`} disabled={busy || v <= 0} onClick={() => put(o.key, v - 1)}>−</button>
+                      <span aria-live="polite">{v}</span>
+                      <button type="button" aria-label={`More: ${name}, ${lv}`} disabled={busy || v >= 10} onClick={() => put(o.key, v + 1)}>+</button>
+                    </span>
+                  </span>
+                );
+              })}
+            </div>
+          ))}
+          <button type="button" className="chip chip--go" disabled={busy || !n} onClick={() => onSet({ addons: picked }, said)}>
+            {n ? `Done (${n} room${n > 1 ? 's' : ''})` : 'Choose at least one room'}
+          </button>
+        </div>
+      );
+    }
     case 'postcode':
       return (
         <form className="chips" onSubmit={(e) => { e.preventDefault(); if (pc.trim()) onSet({ postcode: pc.trim() }, pc.trim().toUpperCase()); }}>
@@ -75,7 +109,7 @@ function QuoteCard({ quote, onBook, onForm, busy }) {
       <p className="qcard__h">How your price is worked out</p>
       {quote.lines.map((l, i) => (
         <div key={i} className="qcard__row">
-          <div className="qcard__l"><span>{l.label}</span><span>{money(l.amount)}</span></div>
+          <div className="qcard__l"><span>{l.label}</span><span>{l.amount < 0 ? `−${money(-l.amount)}` : money(l.amount)}</span></div>
           {l.why && <p className="qcard__why">{l.why}</p>}
         </div>
       ))}

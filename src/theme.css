@@ -311,3 +311,13 @@ h1 + .msg { margin: 0 0 14px; }
 .pickrow__name { font-size: 13px; color: var(--label); }
 .pickrow__name small { color: var(--muted); margin-left: 4px; }
 .pickrow .stp { align-self: flex-start; }
+/* Chosen rooms in the chat (owner, 27 Dec 2026): a compact room picker under the question. */
+.chatrooms { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.chatroom { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); }
+.chatroom > b { color: #fff; font-size: 14px; font-weight: 600; }
+.chatroom__lv { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.chatroom__lv small { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.stp--sm button { width: 30px; height: 30px; font-size: 16px; }
+.stp--sm span { min-width: 18px; text-align: center; }
+.chatrooms .chip--go { align-self: flex-start; margin-top: 4px; }
+@media (max-width: 380px) { .chatroom { grid-template-columns: 1fr; } .chatroom__lv { flex-direction: row; justify-content: space-between; } }
