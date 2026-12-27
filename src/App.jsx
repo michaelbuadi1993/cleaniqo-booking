@@ -292,12 +292,12 @@ export default function App() {
 
   const booking = s.path === 'home' || s.path === 'spec';
   const service = s.path === 'spec' ? 'specialist' : s.service;
-  const tiles = useMemo(() => (service ? addonsFor(service).filter((t) => !t.room) : []), [service]);
+  const tiles = useMemo(() => (service ? addonsFor(service).filter((t) => !t.room && !t.chooser) : []), [service]);
   const onTiles = tiles.filter((t) => s.on[t.id]);
   const needsQty = onTiles.some((t) => t.pick);
   // Other rooms, and bedrooms over six on a 6-bed, priced as this service's room items (large homes, 27 Dec 2026).
   const allAddons = useMemo(() => {
-    if (service === 'rooms') return { ...s.picks };   // chosen rooms (187): only what was picked
+    if (service === 'rooms') return { ...s.addons, ...s.picks };   // chosen rooms (187/187b): the rooms picked, plus any extras
     const rt = roomTilesFor(service);
     const a = { ...s.addons };
     if (rt.other) rt.other.options.forEach((o) => { if (s.roomTypes[o.type] > 0) a[o.key] = s.roomTypes[o.type]; });
@@ -333,7 +333,7 @@ export default function App() {
     if (done) return ['done'];
     if (s.link) return ['linkpage'];   // a booking link from our team: everything on one page (owner, 26 Oct 2026)
     const end = ['day', 'time', 'postcode', 'access', ...(s.access && s.access !== 'home' ? ['note'] : []), 'pref', 'pets', 'photos', ...(s.ph && s.ph.priced ? ['photoresult'] : []), 'details', 'review'];
-    if (s.path === 'home' && s.service === 'rooms') return ['start', 'kind', 'pick', ...end];
+    if (s.path === 'home' && s.service === 'rooms') return ['start', 'kind', 'pick', 'extras', ...(needsQty ? ['qty'] : []), ...end];
     if (s.path === 'home') return ['start', 'kind', 'size', ...(s.size === 'six_bed' ? ['beds'] : []), 'baths', 'rooms', 'extras', ...(needsQty ? ['qty'] : []), ...end];
     if (s.path === 'spec') return ['start', 'spec', ...(needsQty ? ['qty'] : []), ...end];
     if (s.path === 'regular' || s.path === 'turnover') return ['start', 'callback'];
@@ -506,6 +506,7 @@ export default function App() {
     if (service !== 'specialist' && quote.base) lines.push([`${KIND_NAME[service]}, ${(SIZE_SHORT[s.size] || '').toLowerCase()}, 1 bathroom included`, money(quote.base)]);
     if (quote.bathSurcharge) lines.push([`${Math.min(s.baths - 1, 4)} extra bathroom${s.baths > 2 ? 's' : ''}`, money(quote.bathSurcharge)]);
     quote.extrasLines.forEach((l) => lines.push([l.label, money(l.amount)]));
+    (quote.adjustLines || []).forEach((l) => lines.push([l.label, l.amount < 0 ? `−${money(-l.amount)}` : money(l.amount)]));
     extraCosts.forEach((c) => lines.push([c.label, money(c.amount)]));
     if (discAmount > 0) lines.push([`Discount: ${s.disc.code}`, `−${money(discAmount)}`]);
     if (photoExtra > 0) lines.push([`From your photos: ${LEVEL_TEXT[s.ph.level].toLowerCase()} (provisional)`, money(photoExtra)]);
@@ -666,29 +667,13 @@ export default function App() {
       );
       break;
     case 'pick': {
-      const opts = addonsFor('rooms')[0]?.options || [];
+      const opts = addonsFor('rooms').find((t) => t.chooser)?.options || [];
       const types = [...new Map(opts.map((o) => [o.type, o.name])).entries()];
       const putPick = (key, v) => { const picks = { ...s.picks, [key]: Math.max(0, Math.min(10, v)) }; if (!picks[key]) delete picks[key]; set({ picks }); };
       const count = Object.values(s.picks).reduce((a, n) => a + n, 0);
-      // Exactly a whole home at one level? Then it's booked as that whole home, so it never costs more (owner, 27 Dec 2026).
-      const whole = (() => {
-        const lv = [...new Set(Object.keys(s.picks).map((k) => k.endsWith('_deep') ? 'deep' : 'regular'))];
-        if (lv.length !== 1) return null;
-        const n = (t) => s.picks[`pick_${t}_${lv[0]}`] || 0;
-        if (n('kitchen') !== 1 || n('living') !== 1 || n('bathroom') < 1 || n('bathroom') > 5) return null;
-        const beds = n('bedroom');
-        const size = beds === 0 ? 'studio' : ['', 'one_bed', 'two_bed', 'three_bed', 'four_bed', 'five_bed', 'six_bed'][Math.min(beds, 6)];
-        const roomTypes = {};
-        types.forEach(([t]) => { if (!['kitchen', 'living', 'bathroom', 'bedroom'].includes(t) && n(t) > 0) roomTypes[t] = n(t); });
-        const rt = roomTilesFor(lv[0]);
-        const addons = {};
-        if (rt.other) rt.other.options.forEach((o) => { if (roomTypes[o.type]) addons[o.key] = roomTypes[o.type]; });
-        if (rt.bedroom && beds > 6) addons[rt.bedroom.options[0].key] = beds - 6;
-        const wq = computeQuote({ service: lv[0], propertyType: size, extraBathrooms: Math.min(n('bathroom') - 1, 4), addons });
-        return wq.total <= quote.total ? { service: lv[0], size, baths: n('bathroom'), beds: Math.max(beds, 6), roomTypes, total: wq.total } : null;
-      })();
+      const capLine = (quote.adjustLines || []).find((l) => l.key === 'whole_home_cap');
       q = 'Which rooms?';
-      sub = 'Choose regular or deep for each room. £60 minimum.';
+      sub = 'Choose regular or deep for each room. Extras like the oven come next. Never more than the whole home; £60 minimum.';
       body = (
         <>
           <div className="qgroup" role="group" aria-label={q}>
@@ -714,16 +699,9 @@ export default function App() {
               </div>
             ))}
           </div>
-          {whole && <div className="msg msg--info">That’s a whole {whole.service === 'deep' ? 'deep' : 'regular'} clean of a {({ studio: 'studio', one_bed: '1-bed', two_bed: '2-bed', three_bed: '3-bed', four_bed: '4-bed', five_bed: '5-bed', six_bed: '6-bed' })[whole.size]}, which is {money(whole.total)}. We’ll book it as that{whole.total < quote.total ? ', so you pay less' : ''}.</div>}
-          <button type="button" className="btn" disabled={!count}
-            onClick={() => {
-              if (whole) {
-                const idx = ['start', 'kind', 'size', ...(whole.size === 'six_bed' ? ['beds'] : []), 'baths', 'rooms', 'extras'].indexOf('extras');
-                setS((x) => ({ ...x, service: whole.service, size: whole.size, baths: whole.baths, beds: whole.beds, roomTypes: whole.roomTypes,
-                  rooms: Object.values(whole.roomTypes).reduce((a, v) => a + v, 0), roomsSeen: true, picks: {}, i: idx, leadId: null, token: null, photosSent: 0 }));
-              } else go();
-            }}>
-            {count ? `Continue · ${count} room${count > 1 ? 's' : ''}, ${money(whole ? whole.total : quote.total)}` : 'Choose at least one room'}
+          {capLine && <div className="msg msg--info">Capped at the price of a whole {capLine.cap.level} clean of {capLine.cap.beds === 0 ? 'a studio' : `a ${Math.min(capLine.cap.beds, 99)}-bed`}: you save {money(-capLine.amount)}.</div>}
+          <button type="button" className="btn" disabled={!count} onClick={() => go()}>
+            {count ? `Continue · ${count} room${count > 1 ? 's' : ''}, ${money(quote.total)}` : 'Choose at least one room'}
           </button>
         </>
       );

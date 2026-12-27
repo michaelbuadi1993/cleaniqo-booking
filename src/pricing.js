@@ -186,11 +186,11 @@ const ALL = ['regular', 'deep', 'end_of_tenancy'];
 const SPEC = 'specialist';
 
 export const ADDONS = [
-  { id: 'oven', label: 'Inside oven', services: ['regular', 'deep', SPEC],
+  { id: 'oven', label: 'Inside oven', services: ['regular', 'deep', SPEC, 'rooms'],
     options: [{ key: 'oven', label: 'Inside oven', price: 75, minutes: 60 }] },
-  { id: 'fridge', label: 'Inside fridge', services: ['regular', 'deep', SPEC],
+  { id: 'fridge', label: 'Inside fridge', services: ['regular', 'deep', SPEC, 'rooms'],
     options: [{ key: 'fridge', label: 'Inside fridge', price: 30, minutes: 30 }] },
-  { id: 'upholstery', label: 'Sofa & armchair steam', services: [...ALL, SPEC], pick: 'count',
+  { id: 'upholstery', label: 'Sofa & armchair steam', services: [...ALL, SPEC, 'rooms'], pick: 'count',
     minCharge: 60, setupMinutes: 15,
     help: 'Not for leather, silk or velvet. £60 minimum. We’ll ask for a photo of the care label.',
     options: [
@@ -198,34 +198,34 @@ export const ADDONS = [
       { key: 'uph_2seat', label: '2-seater', price: 40, minutes: 30 },
       { key: 'uph_3seat', label: '3-seater', price: 60, minutes: 45 },
     ] },
-  { id: 'carpet', label: 'Carpet clean', services: [...ALL, SPEC], pick: 'count',
+  { id: 'carpet', label: 'Carpet clean', services: [...ALL, SPEC, 'rooms'], pick: 'count',
     options: [{ key: 'carpet', label: 'Rooms', price: 60, minutes: 45 }] },
-  { id: 'curtains', label: 'Curtain steam', services: ['deep', 'end_of_tenancy', SPEC], pick: 'count',
+  { id: 'curtains', label: 'Curtain steam', services: ['deep', 'end_of_tenancy', SPEC, 'rooms'], pick: 'count',
     help: 'A refresh where they hang, not stain removal. Full length = over 1.5 m drop.',
     options: [
       { key: 'curtain_half', label: 'Half-length pair', price: 30, minutes: 20 },
       { key: 'curtain_full', label: 'Full-length pair', price: 40, minutes: 30 },
     ] },
-  { id: 'windows', label: 'Outside windows', services: [...ALL, SPEC], pick: 'one',
+  { id: 'windows', label: 'Outside windows', services: [...ALL, SPEC, 'rooms'], pick: 'one',
     help: 'Ground floor, reachable from the ground. More windows? £3 each, added on the day.',
     options: [
       { key: 'windows_flat', label: 'Flat, up to 6', price: 25, minutes: 30 },
       { key: 'windows_house', label: 'House, up to 10', price: 35, minutes: 45 },
     ] },
-  { id: 'outdoor', label: 'Balcony, patio, garden', services: ALL, pick: 'one',
+  { id: 'outdoor', label: 'Balcony, patio, garden', services: [...ALL, 'rooms'], pick: 'one',
     help: 'Sweep, clear leaves, wipe furniture. No gardening. We’ll ask for a photo.',
     options: [
       { key: 'balcony', label: 'Balcony / small patio', price: 30, minutes: 30 },
       { key: 'outdoor_large', label: 'Garden / large patio', price: 50, minutes: 60 },
     ] },
-  { id: 'stairs', label: 'Stairs', services: ['regular', 'deep'], pick: 'count',
+  { id: 'stairs', label: 'Stairs', services: ['regular', 'deep', 'rooms'], pick: 'count',
     options: [{ key: 'staircase', label: 'Flights', price: 25, minutes: 30 }] },
   { id: 'garage', label: 'Garage (empty)', services: ['end_of_tenancy'], pick: 'one',
     options: [
       { key: 'garage_single', label: 'Single', price: 45, minutes: 45 },
       { key: 'garage_double', label: 'Double', price: 65, minutes: 75 },
     ] },
-  { id: 'eco', label: 'Eco products', services: ALL,
+  { id: 'eco', label: 'Eco products', services: [...ALL, 'rooms'],
     options: [{ key: 'eco', label: 'Eco products', price: 15, minutes: 0 }] },
   // Large homes (owner, 27 Dec 2026). Asked with the home's size, not shown among the add-ons (`room: true`).
   // Other rooms by type: time relative to an average room (regular 40 min, deep 80 min), priced at the service's own
@@ -264,8 +264,9 @@ export const ADDONS = [
       { key: 'room_eot', type: 'other', label: 'Something else', price: 54, minutes: 80 },
     ] },
   // Choose rooms (owner, 27 Dec 2026): just the rooms wanted, regular or deep for each. Per-room prices split from
-  // each price list's own time table; £60 minimum per visit. Same keys as the database (187). Shown on its own page.
-  { id: 'rooms_visit', label: 'Rooms', services: ['rooms'], pick: 'count', minCharge: 60, chooser: true, plainLabels: true,
+  // each price list's own time table. Same keys as the database (187). Shown on its own page. The whole-home cap and the
+  // £60 minimum per visit are applied in computeQuote (187b).
+  { id: 'rooms_visit', label: 'Rooms', services: ['rooms'], pick: 'count', chooser: true, plainLabels: true,
     options: [
       { key: 'pick_kitchen_regular', type: 'kitchen', level: 'regular', name: 'Kitchen', label: 'Kitchen — regular', price: 25, minutes: 45 },
       { key: 'pick_kitchen_deep', type: 'kitchen', level: 'deep', name: 'Kitchen', label: 'Kitchen — deep', price: 50, minutes: 90 },
@@ -357,6 +358,31 @@ function addRange(a, b) {
   return [a[0] + b[0], a[1] + b[1]];
 }
 
+// Chosen rooms (187b): the whole-home price the rooms are capped at. The highest level chosen (deep if any room is deep);
+// bedrooms and bathrooms chosen give the size; other rooms at that level's prices; bedrooms over six. Same as the
+// database's rooms_whole_home_cap.
+const ROOMS_MINIMUM = 60;
+export function roomsWholeHomeCap(addons = {}) {
+  const picks = Object.entries(addons).filter(([k, q]) => k.startsWith('pick_') && Number(q) > 0);
+  if (!picks.length) return null;
+  const level = picks.some(([k]) => k.endsWith('_deep')) ? 'deep' : 'regular';
+  const count = (t) => picks.filter(([k]) => k.startsWith(`pick_${t}_`)).reduce((a, [, q]) => a + Number(q), 0);
+  const beds = count('bedroom');
+  const baths = Math.max(count('bathroom'), 1);
+  const sizeKey = beds === 0 ? 'studio' : `bed${Math.min(beds, 6)}`;
+  let cap = lookup(BASE_PRICES, level, sizeKey, 0) + lookup(EXTRA_BATH_SURCHARGE, level, Math.min(baths - 1, 4), 0);
+  const others = roomTilesFor(level).other;
+  for (const [k, q] of picks) {
+    const type = k.split('_')[1];
+    if (['kitchen', 'bathroom', 'living', 'bedroom'].includes(type)) continue;
+    const o = others && others.options.find((x) => x.type === type);
+    if (o) cap += o.price * Number(q);
+  }
+  const bedTile = roomTilesFor(level).bedroom;
+  if (beds > 6 && bedTile) cap += (beds - 6) * bedTile.options[0].price;
+  return { level, size: sizeKey, beds, baths, cap: +cap.toFixed(2) };
+}
+
 export function computeQuote(state) {
   const empty = {
     base: 0, bathSurcharge: 0, extras: 0, extrasLines: [], subtotal: 0, total: 0,
@@ -364,12 +390,22 @@ export function computeQuote(state) {
   };
   const { service, propertyType, extraBathrooms = 0, addons = {} } = state;
   // Specialist on its own: only the add-ons, plus 15 minutes to set up. No home size or bathrooms.
-  // Chosen rooms (owner, 27 Dec 2026) work the same way: only what is chosen, plus 15 minutes to set up.
+  // Chosen rooms (owner, 27 Dec 2026) work the same way: only what is chosen, plus 15 minutes to set up. A full custom
+  // order (187b): rooms at regular or deep plus any extras; the rooms are capped at the whole-home price; £60 minimum per visit.
   if (service === 'specialist' || service === 'rooms') {
     const add = priceAddons(service, addons);
     const h = 0.25 + add.minutes / 60;
     const crew = add.lines.length ? crewFor(Math.round(h * 60)) : 1;
-    return { ...empty, extras: add.total, extrasLines: add.lines, subtotal: add.total, total: add.total, etaOne: add.lines.length ? [h, h] : null,
+    const adjustLines = [];
+    if (service === 'rooms' && add.lines.length) {
+      const rooms = add.lines.filter((l) => l.key.startsWith('pick_')).reduce((a, l) => a + l.amount, 0);
+      const cap = roomsWholeHomeCap(addons);
+      if (cap && rooms > cap.cap) adjustLines.push({ key: 'whole_home_cap', label: 'Capped at the whole-home price', amount: +(cap.cap - rooms).toFixed(2), cap });
+      const sub = add.total + adjustLines.reduce((a, l) => a + l.amount, 0);
+      if (sub > 0 && sub < ROOMS_MINIMUM) adjustLines.push({ key: 'rooms_visit_minimum', label: 'Minimum visit top-up', amount: +(ROOMS_MINIMUM - sub).toFixed(2) });
+    }
+    const total = +(add.total + adjustLines.reduce((a, l) => a + l.amount, 0)).toFixed(2);
+    return { ...empty, extras: add.total, extrasLines: add.lines, adjustLines, subtotal: total, total, etaOne: add.lines.length ? [h, h] : null,
       crew, etaCrew: add.lines.length ? [h / crew, h / crew] : null };
   }
   if (!service || !propertyType) return empty;
