@@ -302,3 +302,12 @@ h1 + .msg { margin: 0 0 14px; }
 .hero__ideas .chip { font-weight: 500; font-size: 13.5px; color: var(--label); }
 .hero__or { display: flex; align-items: center; gap: 12px; margin: 22px 0 4px; color: var(--muted); font-size: 13px; }
 .hero__or::before, .hero__or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.qty__price { display: block; margin-top: 2px; font-size: 13px; font-weight: 400; color: var(--muted); }
+/* Choose rooms (187): a row per room with regular and deep counters. */
+.pickrow { padding: 12px 14px; margin-bottom: 10px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); }
+.pickrow > b { display: block; margin-bottom: 8px; color: #fff; font-size: 15px; }
+.pickrow__lv { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pickrow__one { display: flex; flex-direction: column; gap: 6px; }
+.pickrow__name { font-size: 13px; color: var(--label); }
+.pickrow__name small { color: var(--muted); margin-left: 4px; }
+.pickrow .stp { align-self: flex-start; }
