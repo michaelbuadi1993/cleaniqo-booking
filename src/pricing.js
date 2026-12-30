@@ -77,7 +77,8 @@ export const BASE_PRICES = {
     bed6:  650,
   },
   // End of Tenancy = Deep + 20% (owner, 23 Oct 2026; Cleaniqo price guide).
-  // It includes the inside oven, fridge/freezer and stairs, which are add-ons on Deep.
+  // It includes the inside fridge/freezer and stairs, which are add-ons on Deep.
+  // Inside oven is an add-on on End of Tenancy too (£75, owner 30 Dec 2026; prices unchanged).
   end_of_tenancy: {
     share: 120,
     studio:155,
@@ -121,7 +122,7 @@ export const ETA_ONE_CLEANER = {
     bed5:   [9,   11],
     bed6:   [11,  12.5],   // a 6-bed is one bedroom's time (90 min) more than a 5-bed (owner, 27 Dec 2026)
   },
-  // End of Tenancy = Deep + 1.5 h (oven and fridge included).
+  // End of Tenancy = Deep + 1.5 h (fridge included; the oven add-on adds its own 60 min).
   end_of_tenancy: {
     share:  [3.5, 4.5],
     studio: [4.5, 5.5],
@@ -186,7 +187,7 @@ const ALL = ['regular', 'deep', 'end_of_tenancy'];
 const SPEC = 'specialist';
 
 export const ADDONS = [
-  { id: 'oven', label: 'Inside oven', services: ['regular', 'deep', SPEC, 'rooms'],
+  { id: 'oven', label: 'Inside oven', services: ['regular', 'deep', 'end_of_tenancy', SPEC, 'rooms'],
     options: [{ key: 'oven', label: 'Inside oven', price: 75, minutes: 60 }] },
   { id: 'fridge', label: 'Inside fridge', services: ['regular', 'deep', SPEC, 'rooms'],
     options: [{ key: 'fridge', label: 'Inside fridge', price: 30, minutes: 30 }] },
@@ -310,7 +311,7 @@ export function roomTilesFor(service) {
 
 // Shown under the add-ons on End of Tenancy, so nobody pays twice.
 export const INCLUDED_NOTE = {
-  end_of_tenancy: 'Inside oven, fridge/freezer and stairs are already included.',
+  end_of_tenancy: 'Inside fridge/freezer and stairs are already included. Inside the oven is an add-on.',
 };
 
 export function addonsFor(service) {
