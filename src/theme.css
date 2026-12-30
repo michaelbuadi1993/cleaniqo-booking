@@ -93,6 +93,7 @@ h1 + .g2, h1 + .g3, h1 + .gflex, h1 + .list, h1 + .inp, h1 + .lbl, h1 + .row2 { 
 .sum--info dt { color: var(--muted); }
 .sum--info dd { margin: 0; color: #fff; overflow-wrap: anywhere; }
 .tk { display: flex; gap: 12px; align-items: flex-start; font-size: 14px; line-height: 1.5; margin-top: 16px; cursor: pointer; }
+.tk--small { font-size: 13px; margin-top: 12px; color: var(--muted, #64748b); }
 .tk input { width: 22px; height: 22px; margin-top: 1px; accent-color: var(--accent); flex-shrink: 0; }
 .note { font-size: 13px; color: var(--muted); line-height: 1.5; text-align: center; margin-top: 14px; }
 .wa-link { color: var(--wa); font-weight: 700; }

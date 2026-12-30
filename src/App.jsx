@@ -84,7 +84,7 @@ const SAVED = 'cleaniqo:booking';
 
 const INITIAL = {
   path: '', i: 0, service: '', size: '', baths: 0, rooms: 0, roomTypes: {}, beds: 6, picks: {}, on: {}, addons: {}, day: '', time: '', postcode: '', address: '', borough: '',
-  access: '', accessNote: '', pref: '', pets: {}, firstName: '', lastName: '', name: '', phone: '', email: '', terms: false,
+  access: '', accessNote: '', pref: '', pets: {}, firstName: '', lastName: '', name: '', phone: '', email: '', terms: false, noMarketing: false,
   leadId: null, token: null, photosSent: 0, ph: null, link: null, linkExpired: false, addrSet: false, disc: null, extraCosts: [], agreed: null,
 };
 
@@ -539,6 +539,14 @@ export default function App() {
       {eta && <span className="sum__eta">{bigJob ? `A team of ${crew}, about ${eta}` : `About ${eta}`}</span>}
     </div>
   );
+  // Marketing opt-out, offered where the email is collected (PECR soft opt-in, owner 30 Dec 2026). Unticked: the
+  // customer may get cleaning tips and offers after booking; ticked: never. Every email also has an unsubscribe link.
+  const optOutBox = (
+    <label className="tk tk--small">
+      <input type="checkbox" checked={s.noMarketing} onChange={(e) => setS((x) => ({ ...x, noMarketing: e.target.checked }))} />
+      <span>Don’t send me cleaning tips and offers from Cleaniqo.</span>
+    </label>
+  );
   const termsBox = (
     <label className="tk">
       <input id="terms" type="checkbox" checked={s.terms} onChange={(e) => setS((x) => ({ ...x, terms: e.target.checked }))} />
@@ -565,7 +573,7 @@ export default function App() {
         setBusy('Saving your booking…');
         const pt = PROPERTY_TYPES.find((p) => p.key === s.size);
         const lead = await api.createLead({
-          firstName: s.firstName.trim(), lastName: s.lastName.trim(), email: s.email.trim().toLowerCase(), phone: validateUkPhone(s.phone).value,
+          firstName: s.firstName.trim(), lastName: s.lastName.trim(), email: s.email.trim().toLowerCase(), phone: validateUkPhone(s.phone).value, marketingOptOut: s.noMarketing,
           service, frequency: 'one_off',
           ...(service === 'specialist' ? {} : { propertyType: s.size, bedrooms: pt ? pt.bedrooms : 0, bathrooms: Math.max(s.baths, 1), extraBathrooms: Math.min(Math.max(s.baths - 1, 0), 4) }),
           extras: quote.extrasLines.filter((l) => !l.key.endsWith('_minimum')).map((l) => ({ key: l.key, qty: l.qty })),
@@ -957,6 +965,7 @@ export default function App() {
           <label className="lbl">Mobile<input className="inp" type="tel" inputMode="tel" value={s.phone} placeholder="07123 456789" autoComplete="tel-national" onChange={(e) => set({ phone: e.target.value })} /></label>
           {s.phone.replace(/\s/g, '').length >= 11 && !phoneOk && <div className="err">{validateUkPhone(s.phone).error}</div>}
           <label className="lbl">Email<input className="inp" type="email" value={s.email} autoComplete="email" onChange={(e) => set({ email: e.target.value })} /></label>
+          {optOutBox}
           <button type="button" className="btn" disabled={!detailsOk} onClick={() => go()}>Continue</button>
         </>
       );
@@ -1062,6 +1071,7 @@ export default function App() {
             <label className="lbl">Mobile<input id="lp-mobile" className={`inp${n('lp-mobile')}`} type="tel" inputMode="tel" value={s.phone} placeholder="07123 456789" autoComplete="tel-national" onChange={(e) => set({ phone: e.target.value })} /></label>
             {s.phone.replace(/\s/g, '').length >= 11 && !phoneOk && <div className="err">{validateUkPhone(s.phone).error}</div>}
             <label className="lbl">Email<input id="lp-email" className={`inp${n('lp-email')}`} type="email" value={s.email} autoComplete="email" onChange={(e) => set({ email: e.target.value })} /></label>
+            {optOutBox}
           </section>
 
           {agreed ? null : s.disc || codeOpen ? codeBox : <button type="button" className="lmore lmore--code" onClick={() => setCodeOpen(true)}>Have a discount code?</button>}
