@@ -226,6 +226,28 @@ export const ADDONS = [
       { key: 'garage_single', label: 'Single', price: 45, minutes: 45 },
       { key: 'garage_double', label: 'Double', price: 65, minutes: 75 },
     ] },
+  // Garage on regular, deep and chosen rooms (owner, 1 Jan 2027). Priced from end of tenancy's garage (deep + 20%):
+  // deep about £40 / £55, regular about half. We clean around what is stored. Same keys as service_extras (197).
+  { id: 'garage_regular', label: 'Garage', services: ['regular'], pick: 'one',
+    help: 'Sweep, cobwebs and wipe what we can reach. We clean around stored items and don’t move heavy ones. Oil stains not included.',
+    options: [
+      { key: 'garage_single_regular', label: 'Single', price: 20, minutes: 30 },
+      { key: 'garage_double_regular', label: 'Double', price: 30, minutes: 50 },
+    ] },
+  { id: 'garage_deep', label: 'Garage', services: ['deep'], pick: 'one',
+    help: 'Sweep, cobwebs and wipe what we can reach. We clean around stored items and don’t move heavy ones. Oil stains not included.',
+    options: [
+      { key: 'garage_single_deep', label: 'Single', price: 40, minutes: 45 },
+      { key: 'garage_double_deep', label: 'Double', price: 55, minutes: 75 },
+    ] },
+  { id: 'garage_rooms', label: 'Garage', services: ['rooms'], pick: 'one',
+    help: 'Sweep, cobwebs and wipe what we can reach. We clean around stored items and don’t move heavy ones. Oil stains not included.',
+    options: [
+      { key: 'garage_single_regular', label: 'Single — regular', price: 20, minutes: 30 },
+      { key: 'garage_double_regular', label: 'Double — regular', price: 30, minutes: 50 },
+      { key: 'garage_single_deep', label: 'Single — deep', price: 40, minutes: 45 },
+      { key: 'garage_double_deep', label: 'Double — deep', price: 55, minutes: 75 },
+    ] },
   { id: 'eco', label: 'Eco products', services: [...ALL, 'rooms'],
     options: [{ key: 'eco', label: 'Eco products', price: 15, minutes: 0 }] },
   // Large homes (owner, 27 Dec 2026). Asked with the home's size, not shown among the add-ons (`room: true`).

@@ -58,8 +58,8 @@ const ICONS = {
   paw: 'M7 9.5a1.5 2 0 1 0 3 0 1.5 2 0 1 0-3 0zM14 9.5a1.5 2 0 1 0 3 0 1.5 2 0 1 0-3 0zM4 13.5a1.5 1.8 0 1 0 3 0 1.5 1.8 0 1 0-3 0zM17 13.5a1.5 1.8 0 1 0 3 0 1.5 1.8 0 1 0-3 0zM8 19c0-2.5 1.8-4.5 4-4.5s4 2 4 4.5c0 1.2-1 1.5-2 1.5h-4c-1 0-2-.3-2-1.5z',
   none: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM5.6 5.6l12.8 12.8',
 };
-const TILE_ICON = { oven: 'oven', fridge: 'fridge', upholstery: 'sofa', carpet: 'carpet', curtains: 'curtain', windows: 'window', outdoor: 'leaf', stairs: 'stairs', garage: 'garage', eco: 'eco' };
-const TILE_SHORT = { upholstery: 'Sofa & armchairs', carpet: 'Carpets', curtains: 'Curtains', windows: 'Outside windows', outdoor: 'Balcony or garden', garage: 'Garage', eco: 'Eco products', stairs: 'Stairs', oven: 'Oven', fridge: 'Fridge' };
+const TILE_ICON = { oven: 'oven', fridge: 'fridge', upholstery: 'sofa', carpet: 'carpet', curtains: 'curtain', windows: 'window', outdoor: 'leaf', stairs: 'stairs', garage: 'garage', garage_regular: 'garage', garage_deep: 'garage', garage_rooms: 'garage', eco: 'eco' };
+const TILE_SHORT = { upholstery: 'Sofa & armchairs', carpet: 'Carpets', curtains: 'Curtains', windows: 'Outside windows', outdoor: 'Balcony or garden', garage: 'Garage', garage_regular: 'Garage', garage_deep: 'Garage', garage_rooms: 'Garage', eco: 'Eco products', stairs: 'Stairs', oven: 'Oven', fridge: 'Fridge' };
 const SIZE_SHORT = { house_share: 'Room in a share', studio: 'Studio', one_bed: '1 bed', two_bed: '2 beds', three_bed: '3 beds', four_bed: '4 beds', five_bed: '5 beds', six_bed: '6 beds' };
 // Other rooms come from the price list by type (study, dining …), each with its own price (owner, 27 Dec 2026).
 const KIND_NAME = { regular: 'Regular clean', deep: 'Deep clean', end_of_tenancy: 'End of tenancy clean', specialist: 'Specialist clean', rooms: 'Chosen rooms' };
